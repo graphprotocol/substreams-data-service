@@ -30,6 +30,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- Sessions now sign RAVs under a per-session collection ID (`keccak256` of the provider-generated session ID string, equal to Solidity `keccak256(bytes(sessionId))`), so a provider can collect every session of a payer instead of only the largest one. The sidecar no longer signs on top of provider-supplied RAVs and refuses a `current_rav` that is not its own last signed RAV. Compatibility: the consumer sidecar and provider gateway change together; a new provider refuses RAVs from an old sidecar (zero collection ID), so upgrade both. The SDS plugin wire format is unchanged.
 - Fixed full-suite integration stability around local Anvil port allocation, PostgreSQL migration path resolution, shared Firecore test state, and Firecore low-funds validation.
 - Fixed auth/header propagation and payment-session control handling so provider-originated stops win over ambiguous upstream EOF and active worker state keeps payment control pending correctly.
 - Fixed delayed RAV acceptance, exact-snapshot handling, stale request behavior, and under/overpayment validation in provider-originated `RavRequest` flows.

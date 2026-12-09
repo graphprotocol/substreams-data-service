@@ -146,7 +146,11 @@ func TestPaymentSession_AcceptedRAVResetsThresholdWindow(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, resp1.GetRavRequest())
 
+	collectionID, err := horizon.CollectionIDFromSessionID(startResp.Msg.SessionId)
+	require.NoError(t, err)
+
 	rav1 := &horizon.RAV{
+		CollectionID:    collectionID,
 		Payer:           env.Payer.Address,
 		DataService:     env.DataService.Address,
 		ServiceProvider: env.ServiceProvider.Address,

@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"connectrpc.com/connect"
 	"context"
 	"errors"
 	"math/big"
@@ -8,6 +9,7 @@ import (
 	"time"
 
 	"github.com/graphprotocol/substreams-data-service/horizon"
+	internalsession "github.com/graphprotocol/substreams-data-service/internal/session"
 	commonv1 "github.com/graphprotocol/substreams-data-service/pb/graph/substreams/data_service/common/v1"
 	providerv1 "github.com/graphprotocol/substreams-data-service/pb/graph/substreams/data_service/provider/v1"
 	"github.com/graphprotocol/substreams-data-service/provider/repository"
@@ -102,7 +104,7 @@ func TestHandleRAVSubmission_PersistsAcceptedRAVAfterCallerCancellation(t *testi
 		ravRequestThreshold: big.NewInt(10),
 	}
 
-	sessionID := "session-cancelled-rav"
+	sessionID := internalsession.GenerateID()
 	session := repository.NewSession(sessionID, payer, serviceProvider, dataService, repository.PricingConfig{})
 	session.CurrentRAV = &horizon.SignedRAV{
 		Message: &horizon.RAV{
@@ -126,6 +128,7 @@ func TestHandleRAVSubmission_PersistsAcceptedRAVAfterCallerCancellation(t *testi
 	}
 
 	rav := &horizon.RAV{
+		CollectionID:    mustCollectionID(t, sessionID),
 		Payer:           payer,
 		ServiceProvider: serviceProvider,
 		DataService:     dataService,
@@ -184,7 +187,7 @@ func TestHandleRAVSubmission_KeepsPendingStateWhenAcceptedRAVCommitFails(t *test
 		ravRequestThreshold: big.NewInt(10),
 	}
 
-	sessionID := "session-rav-commit-fails"
+	sessionID := internalsession.GenerateID()
 	session := repository.NewSession(sessionID, payer, serviceProvider, dataService, repository.PricingConfig{})
 	session.CurrentRAV = &horizon.SignedRAV{
 		Message: &horizon.RAV{
@@ -209,6 +212,7 @@ func TestHandleRAVSubmission_KeepsPendingStateWhenAcceptedRAVCommitFails(t *test
 	}
 
 	rav := &horizon.RAV{
+		CollectionID:    mustCollectionID(t, sessionID),
 		Payer:           payer,
 		ServiceProvider: serviceProvider,
 		DataService:     dataService,
@@ -254,7 +258,7 @@ func TestHandleRAVSubmission_PostCommitEvaluationFailureDoesNotStopAcceptedRAV(t
 		ravRequestThreshold: big.NewInt(10),
 	}
 
-	sessionID := "session-rav-eval-fails"
+	sessionID := internalsession.GenerateID()
 	session := repository.NewSession(sessionID, payer, serviceProvider, dataService, repository.PricingConfig{})
 	session.CurrentRAV = &horizon.SignedRAV{
 		Message: &horizon.RAV{
@@ -276,6 +280,7 @@ func TestHandleRAVSubmission_PostCommitEvaluationFailureDoesNotStopAcceptedRAV(t
 	}
 
 	rav := &horizon.RAV{
+		CollectionID:    mustCollectionID(t, sessionID),
 		Payer:           payer,
 		ServiceProvider: serviceProvider,
 		DataService:     dataService,
@@ -298,4 +303,117 @@ func TestHandleRAVSubmission_PostCommitEvaluationFailureDoesNotStopAcceptedRAV(t
 	require.NoError(t, err)
 	require.NotNil(t, updated.CurrentRAV)
 	require.Equal(t, 0, big.NewInt(1).Cmp(updated.CurrentRAV.Message.ValueAggregate))
+}
+
+func mustCollectionID(t *testing.T, sessionID string) horizon.CollectionID {
+	t.Helper()
+
+	id, err := horizon.CollectionIDFromSessionID(sessionID)
+	require.NoError(t, err)
+	return id
+}
+
+func TestHandleRAVSubmission_RejectsRAVWithWrongCollectionID(t *testing.T) {
+	payerKey, err := eth.NewPrivateKey("0x0000000000000000000000000000000000000000000000000000000000000046")
+	require.NoError(t, err)
+
+	payer := payerKey.PublicKey().Address()
+	serviceProvider := eth.MustNewAddress("0x2222222222222222222222222222222222222222")
+	dataService := eth.MustNewAddress("0x3333333333333333333333333333333333333333")
+	collector := eth.MustNewAddress("0x4444444444444444444444444444444444444444")
+
+	repo := repository.NewInMemoryRepository()
+	gateway := &Gateway{
+		logger:              zap.NewNop(),
+		serviceProvider:     serviceProvider,
+		domain:              horizon.NewDomain(1337, collector),
+		repo:                repo,
+		runtime:             newRuntimeManager(),
+		ravRequestThreshold: big.NewInt(10),
+	}
+
+	sessionID := internalsession.GenerateID()
+	session := repository.NewSession(sessionID, payer, serviceProvider, dataService, repository.PricingConfig{})
+	require.NoError(t, repo.SessionCreate(context.Background(), session))
+
+	usage := &commonv1.Usage{
+		BlocksProcessed: 1,
+		Requests:        1,
+		Cost:            commonv1.GRTFromBigInt(big.NewInt(1)),
+	}
+	gateway.runtime.sessions[sessionID] = &runtimeSessionState{
+		pendingRAV: newPendingRAVRequest(session, usage),
+	}
+
+	submit := func(collectionID horizon.CollectionID) *providerv1.PaymentSessionResponse {
+		signedRAV, err := horizon.Sign(gateway.domain, &horizon.RAV{
+			CollectionID:    collectionID,
+			Payer:           payer,
+			ServiceProvider: serviceProvider,
+			DataService:     dataService,
+			TimestampNs:     1,
+			ValueAggregate:  big.NewInt(1),
+		}, payerKey)
+		require.NoError(t, err)
+
+		return gateway.handleRAVSubmission(context.Background(), sessionID, session, &providerv1.SignedRAVSubmission{
+			SignedRav: sidecar.HorizonSignedRAVToProto(signedRAV),
+			Usage:     usage,
+		})
+	}
+
+	resp := submit(horizon.CollectionID{})
+	require.Equal(t, providerv1.SessionControl_ACTION_STOP, resp.GetSessionControl().GetAction())
+	require.Contains(t, resp.GetSessionControl().GetReason(), "collection ID")
+	require.True(t, gateway.runtime.hasPendingRAV(sessionID))
+
+	resp = submit(mustCollectionID(t, sessionID))
+	require.Equal(t, providerv1.SessionControl_ACTION_CONTINUE, resp.GetSessionControl().GetAction())
+}
+
+func TestSubmitRAV_RejectsRAVWithWrongCollectionID(t *testing.T) {
+	ctx := context.Background()
+	payerKey, err := eth.NewPrivateKey("0x0000000000000000000000000000000000000000000000000000000000000047")
+	require.NoError(t, err)
+
+	payer := payerKey.PublicKey().Address()
+	serviceProvider := eth.MustNewAddress("0x2222222222222222222222222222222222222222")
+	dataService := eth.MustNewAddress("0x3333333333333333333333333333333333333333")
+	collector := eth.MustNewAddress("0x4444444444444444444444444444444444444444")
+
+	repo := repository.NewInMemoryRepository()
+	gateway := &Gateway{
+		logger:          zap.NewNop(),
+		serviceProvider: serviceProvider,
+		domain:          horizon.NewDomain(1337, collector),
+		repo:            repo,
+		runtime:         newRuntimeManager(),
+	}
+
+	sessionID := internalsession.GenerateID()
+	require.NoError(t, repo.SessionCreate(ctx, repository.NewSession(sessionID, payer, serviceProvider, dataService, repository.PricingConfig{})))
+
+	submit := func(collectionID horizon.CollectionID) (*connect.Response[providerv1.SubmitRAVResponse], error) {
+		signedRAV, err := horizon.Sign(gateway.domain, &horizon.RAV{
+			CollectionID:    collectionID,
+			Payer:           payer,
+			ServiceProvider: serviceProvider,
+			DataService:     dataService,
+			TimestampNs:     1,
+			ValueAggregate:  big.NewInt(1),
+		}, payerKey)
+		require.NoError(t, err)
+
+		return gateway.SubmitRAV(ctx, connect.NewRequest(&providerv1.SubmitRAVRequest{
+			SessionId: sessionID,
+			SignedRav: sidecar.HorizonSignedRAVToProto(signedRAV),
+		}))
+	}
+
+	_, err = submit(horizon.CollectionID{})
+	require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
+
+	resp, err := submit(mustCollectionID(t, sessionID))
+	require.NoError(t, err)
+	require.True(t, resp.Msg.Accepted, resp.Msg.RejectionReason)
 }

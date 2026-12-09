@@ -186,7 +186,7 @@ func (s *Gateway) paymentControlPending(ctx context.Context, session *repository
 }
 
 func (s *Gateway) shouldRequestRAV(session *repository.Session) bool {
-	if session == nil || session.CurrentRAV == nil || s.ravRequestThreshold == nil {
+	if session == nil || s.ravRequestThreshold == nil {
 		return false
 	}
 

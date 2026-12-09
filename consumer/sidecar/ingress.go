@@ -11,7 +11,6 @@ import (
 	"time"
 
 	sds "github.com/graphprotocol/substreams-data-service"
-	"github.com/graphprotocol/substreams-data-service/horizon"
 	commonv1 "github.com/graphprotocol/substreams-data-service/pb/graph/substreams/data_service/common/v1"
 	providerv1 "github.com/graphprotocol/substreams-data-service/pb/graph/substreams/data_service/provider/v1"
 	sidecarlib "github.com/graphprotocol/substreams-data-service/sidecar"
@@ -449,8 +448,6 @@ func (s *Sidecar) runIngressPaymentControl(
 		return
 	}
 
-	var pendingRAV *horizon.SignedRAV
-
 	for {
 		msg, err := client.Receive(ctx)
 		if err != nil {
@@ -499,7 +496,6 @@ func (s *Sidecar) runIngressPaymentControl(
 				return
 			}
 
-			pendingRAV = signed
 			continue
 		}
 
@@ -515,10 +511,6 @@ func (s *Sidecar) runIngressPaymentControl(
 
 		if ctrl := msg.GetSessionControl(); ctrl != nil {
 			if ctrl.GetAction() == providerv1.SessionControl_ACTION_CONTINUE {
-				if pendingRAV != nil {
-					session.SetRAV(pendingRAV)
-					pendingRAV = nil
-				}
 				coordinator.setPaymentControlPending(false)
 				continue
 			}

@@ -18,11 +18,14 @@ type pendingRAVRequest struct {
 }
 
 func newPendingRAVRequest(session *repository.Session, usage *commonv1.Usage) *pendingRAVRequest {
-	if session == nil || session.CurrentRAV == nil || session.CurrentRAV.Message == nil || usage == nil || usage.Cost == nil {
+	if session == nil || usage == nil || usage.Cost == nil {
 		return nil
 	}
 
-	currentValue := cloneBigInt(session.CurrentRAV.Message.ValueAggregate)
+	currentValue := big.NewInt(0)
+	if session.CurrentRAV != nil && session.CurrentRAV.Message != nil {
+		currentValue = cloneBigInt(session.CurrentRAV.Message.ValueAggregate)
+	}
 	deltaCost := usage.Cost.ToBigInt()
 
 	return &pendingRAVRequest{

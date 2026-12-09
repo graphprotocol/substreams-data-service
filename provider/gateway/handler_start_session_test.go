@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"context"
+	"math/big"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -66,4 +67,52 @@ func TestStartSession_AllowsConcurrentSessionsForSamePayer(t *testing.T) {
 		require.Nil(t, session.EndedAt)
 		require.Equal(t, commonv1.EndReason_END_REASON_UNSPECIFIED, session.EndReason)
 	}
+}
+
+func TestStartSession_DoesNotUseRAV0AsPaymentRAV(t *testing.T) {
+	ctx := context.Background()
+	payerKey, err := eth.NewPrivateKey("0x0000000000000000000000000000000000000000000000000000000000000045")
+	require.NoError(t, err)
+	payer := payerKey.PublicKey().Address()
+	serviceProvider := eth.MustNewAddress("0x2222222222222222222222222222222222222222")
+	dataService := eth.MustNewAddress("0x3333333333333333333333333333333333333333")
+	collector := eth.MustNewAddress("0x4444444444444444444444444444444444444444")
+	domain := horizon.NewDomain(1337, collector)
+
+	repo := repository.NewInMemoryRepository()
+	gateway, err := New(&Config{
+		ListenAddr:        ":0",
+		ServiceProvider:   serviceProvider,
+		Domain:            domain,
+		CollectorAddr:     collector,
+		DataPlaneEndpoint: "https://data-plane.example",
+		Repository:        repo,
+		TransportConfig:   sidecar.ServerTransportConfig{Plaintext: true},
+	}, zap.NewNop())
+	require.NoError(t, err)
+
+	rav0, err := horizon.Sign(domain, &horizon.RAV{
+		Payer:           payer,
+		ServiceProvider: serviceProvider,
+		DataService:     dataService,
+		TimestampNs:     1,
+		ValueAggregate:  big.NewInt(0),
+	}, payerKey)
+	require.NoError(t, err)
+
+	resp, err := gateway.StartSession(ctx, connect.NewRequest(&providerv1.StartSessionRequest{
+		EscrowAccount: &commonv1.EscrowAccount{
+			Payer:       commonv1.AddressFromEth(payer),
+			Receiver:    commonv1.AddressFromEth(serviceProvider),
+			DataService: commonv1.AddressFromEth(dataService),
+		},
+		InitialRav: sidecar.HorizonSignedRAVToProto(rav0),
+	}))
+	require.NoError(t, err)
+	require.True(t, resp.Msg.Accepted, resp.Msg.RejectionReason)
+	require.Nil(t, resp.Msg.UseRav)
+
+	stored, err := repo.SessionGet(ctx, resp.Msg.SessionId)
+	require.NoError(t, err)
+	require.Nil(t, stored.CurrentRAV)
 }

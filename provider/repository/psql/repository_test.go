@@ -1049,3 +1049,28 @@ func TestSessionApplyUsage(t *testing.T) {
 }
 
 // TestCascadeDelete was removed because SessionDelete is not used in production code
+
+func TestSession_WithoutRAVRoundTrips(t *testing.T) {
+	withTestDB(t, func(db *Database) {
+		ctx := context.Background()
+
+		session := createTestCollectionSession(t, ctx, db, "session-without-rav")
+
+		got, err := db.SessionGet(ctx, session.ID)
+		require.NoError(t, err)
+		require.Nil(t, got.CurrentRAV)
+
+		listed, err := db.SessionList(ctx, repository.SessionFilter{})
+		require.NoError(t, err)
+		require.Len(t, listed, 1)
+		require.Nil(t, listed[0].CurrentRAV)
+
+		rav := newPSQLCollectionRAV(session.Payer, session.Receiver, session.DataService, big.NewInt(5))
+		require.NoError(t, db.SessionUpdateRAVAndBaseline(ctx, session.ID, rav, 0, 0, 0, big.NewInt(0)))
+
+		got, err = db.SessionGet(ctx, session.ID)
+		require.NoError(t, err)
+		require.NotNil(t, got.CurrentRAV)
+		require.Equal(t, 0, big.NewInt(5).Cmp(got.CurrentRAV.Message.ValueAggregate))
+	})
+}

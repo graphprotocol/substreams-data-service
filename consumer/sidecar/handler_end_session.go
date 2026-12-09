@@ -66,13 +66,8 @@ func (s *Sidecar) EndSession(
 	}
 
 	// Create final RAV
-	var collectionID [32]byte
-	if currentRAV != nil && currentRAV.Message != nil {
-		collectionID = currentRAV.Message.CollectionID
-	}
-
 	finalRAV, err := s.signRAV(
-		collectionID,
+		session.CollectionID,
 		session.Payer,
 		session.DataService,
 		session.Receiver,

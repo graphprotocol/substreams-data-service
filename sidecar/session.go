@@ -37,7 +37,13 @@ type Session struct {
 	Receiver    eth.Address // Service provider
 	DataService eth.Address
 
-	// Current RAV state
+	// CollectionID is the session's own RAV lineage, derived from ID.
+	CollectionID horizon.CollectionID
+
+	// AuthRAV is the zero-value RAV0 used only for the x-sds-rav data-plane header.
+	AuthRAV *horizon.SignedRAV
+
+	// CurrentRAV is the last priced RAV this sidecar signed; nil until the first one.
 	CurrentRAV *horizon.SignedRAV
 
 	// Usage tracking

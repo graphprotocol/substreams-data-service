@@ -122,9 +122,6 @@ func (s *Gateway) StartSession(
 	// Create session using GlobalRepository
 	sessionID := session.GenerateID()
 	consumerSession := repository.NewSession(sessionID, payer, s.serviceProvider, dataService, toRepoPricingConfig(s.pricingConfig))
-	if initialRAV != nil {
-		consumerSession.CurrentRAV = initialRAV
-	}
 	consumerSession.MarkBaseline()
 
 	if err := s.repo.SessionCreate(ctx, consumerSession); err != nil {
@@ -142,10 +139,8 @@ func (s *Gateway) StartSession(
 		return nil, connect.NewError(connect.CodeInternal, errors.New("provider data-plane endpoint is not configured"))
 	}
 
-	// Return the RAV to use (same as initial for now)
 	response := &providerv1.StartSessionResponse{
 		SessionId:         consumerSession.ID,
-		UseRav:            req.Msg.InitialRav, // Use the same RAV
 		Accepted:          true,
 		PricingConfig:     commonv1.PricingConfigFromNative(s.pricingConfig),
 		DataPlaneEndpoint: dataPlaneEndpoint,
