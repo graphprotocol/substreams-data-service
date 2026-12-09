@@ -133,8 +133,7 @@ func (s *Sidecar) bootstrapManagedSession(
 		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("unable to create session: %w", err))
 	}
 
-	session.CollectionID = collectionID
-	session.AuthRAV = initialRAV
+	session.SetCredential(collectionID, initialRAV)
 	if effectivePricingConfig != nil {
 		session.SetPricingConfig(effectivePricingConfig)
 	}
@@ -149,7 +148,7 @@ func (s *Sidecar) bootstrapManagedSession(
 
 	return &sessionBootstrapResult{
 		LocalSession:      session,
-		PaymentRAV:        sidecarlib.HorizonSignedRAVToProto(initialRAV),
+		PaymentRAV:        sidecarlib.HorizonSignedRAVToProto(session.AuthRAV()),
 		DataPlaneEndpoint: dataPlaneEndpoint,
 	}, nil
 }

@@ -37,6 +37,11 @@ type InMemoryRepository struct {
 	usageMu      sync.Mutex
 	usage        *haxmap.Map[string, []*UsageEvent]
 	collectionMu sync.Mutex
+
+	// sessionCreateMu makes the auth digest uniqueness check and insert atomic,
+	// and guards authDigestSessions (auth RAV digest -> session ID).
+	sessionCreateMu    sync.Mutex
+	authDigestSessions map[string]string
 }
 
 var _ GlobalRepository = (*InMemoryRepository)(nil)
@@ -49,6 +54,8 @@ func NewInMemoryRepository() *InMemoryRepository {
 		quotas:   newStringMap[*QuotaUsage](),
 		records:  newStringMap[*CollectionRecord](),
 		usage:    newStringMap[[]*UsageEvent](),
+
+		authDigestSessions: make(map[string]string),
 	}
 }
 
@@ -62,6 +69,13 @@ func (r *InMemoryRepository) SessionCreate(_ context.Context, session *Session) 
 	if session.ID == "" {
 		return fmt.Errorf("session ID must not be empty")
 	}
+	if len(session.AuthRAVDigest) > 0 {
+		r.sessionCreateMu.Lock()
+		defer r.sessionCreateMu.Unlock()
+		if _, exists := r.authDigestSessions[string(session.AuthRAVDigest)]; exists {
+			return ErrAuthDigestConflict
+		}
+	}
 	var collectionNext *CollectionRecord
 	if session.CurrentRAV != nil {
 		r.collectionMu.Lock()
@@ -74,6 +88,9 @@ func (r *InMemoryRepository) SessionCreate(_ context.Context, session *Session) 
 	}
 	if _, loaded := r.sessions.GetOrSet(session.ID, cloneSession(session)); loaded {
 		return fmt.Errorf("session %q already exists", session.ID)
+	}
+	if len(session.AuthRAVDigest) > 0 {
+		r.authDigestSessions[string(session.AuthRAVDigest)] = session.ID
 	}
 	if collectionNext != nil {
 		r.records.Set(collectionMapKey(collectionNext.Key), cloneCollectionRecord(collectionNext))

@@ -67,7 +67,7 @@ func (s *Sidecar) EndSession(
 
 	// Create final RAV
 	finalRAV, err := s.signRAV(
-		session.CollectionID,
+		session.CollectionID(),
 		session.Payer,
 		session.DataService,
 		session.Receiver,

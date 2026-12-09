@@ -2,7 +2,6 @@ package gateway
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"math/big"
 
@@ -115,7 +114,11 @@ func (s *Gateway) SubmitRAV(
 	}
 
 	if !ravCollectionIDMatchesSession(signedRAV, session) {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("RAV collection ID does not match session"))
+		return connect.NewResponse(&providerv1.SubmitRAVResponse{
+			Accepted:        false,
+			RejectionReason: "RAV collection ID does not match session",
+			ShouldContinue:  false,
+		}), nil
 	}
 
 	// Verify RAV value is greater than or equal to previous RAV

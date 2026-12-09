@@ -38,16 +38,16 @@ func TestStartSession_AllowsConcurrentSessionsForSamePayer(t *testing.T) {
 	}, zap.NewNop())
 	require.NoError(t, err)
 
-	rav0, err := horizon.Sign(domain, &horizon.RAV{
-		Payer:           payer,
-		ServiceProvider: serviceProvider,
-		DataService:     dataService,
-		TimestampNs:     1,
-		ValueAggregate:  big.NewInt(0),
-	}, payerKey)
-	require.NoError(t, err)
+	start := func(timestampNs uint64) *connect.Response[providerv1.StartSessionResponse] {
+		rav0, err := horizon.Sign(domain, &horizon.RAV{
+			Payer:           payer,
+			ServiceProvider: serviceProvider,
+			DataService:     dataService,
+			TimestampNs:     timestampNs,
+			ValueAggregate:  big.NewInt(0),
+		}, payerKey)
+		require.NoError(t, err)
 
-	start := func() *connect.Response[providerv1.StartSessionResponse] {
 		resp, err := gateway.StartSession(ctx, connect.NewRequest(&providerv1.StartSessionRequest{
 			EscrowAccount: &commonv1.EscrowAccount{
 				Payer:       commonv1.AddressFromEth(payer),
@@ -63,8 +63,8 @@ func TestStartSession_AllowsConcurrentSessionsForSamePayer(t *testing.T) {
 		return resp
 	}
 
-	first := start()
-	second := start()
+	first := start(1)
+	second := start(2)
 	require.NotEqual(t, first.Msg.SessionId, second.Msg.SessionId, "expected each accepted start to create a distinct session")
 
 	active := repository.SessionStatusActive
@@ -179,6 +179,16 @@ func TestStartSession_StoresAuthRAVDigest(t *testing.T) {
 	stored, err := repo.SessionGet(ctx, resp.Msg.SessionId)
 	require.NoError(t, err)
 	require.Equal(t, want, stored.AuthRAVDigest)
+
+	t.Run("rejects reused initial RAV", func(t *testing.T) {
+		resp, err := gateway.StartSession(ctx, connect.NewRequest(&providerv1.StartSessionRequest{
+			EscrowAccount: escrow,
+			InitialRav:    sidecar.HorizonSignedRAVToProto(rav0),
+		}))
+		require.NoError(t, err)
+		require.False(t, resp.Msg.Accepted)
+		require.Contains(t, resp.Msg.RejectionReason, "initial RAV already used by another session")
+	})
 
 	t.Run("rejects start without initial RAV", func(t *testing.T) {
 		resp, err := gateway.StartSession(ctx, connect.NewRequest(&providerv1.StartSessionRequest{EscrowAccount: escrow}))

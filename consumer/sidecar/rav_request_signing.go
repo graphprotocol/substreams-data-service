@@ -41,7 +41,7 @@ func (s *Sidecar) signRAVForRequest(session *sidecarlib.Session, req *providerv1
 	nextValue := new(big.Int).Add(lastValue, req.Usage.Cost.ToBigInt())
 
 	signed, err := s.signRAV(
-		session.CollectionID,
+		session.CollectionID(),
 		session.Payer,
 		session.DataService,
 		session.Receiver,

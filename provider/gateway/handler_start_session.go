@@ -148,6 +148,12 @@ func (s *Gateway) StartSession(
 	consumerSession.MarkBaseline()
 
 	if err := s.repo.SessionCreate(ctx, consumerSession); err != nil {
+		if errors.Is(err, repository.ErrAuthDigestConflict) {
+			return connect.NewResponse(&providerv1.StartSessionResponse{
+				Accepted:        false,
+				RejectionReason: "initial RAV already used by another session",
+			}), nil
+		}
 		s.logger.Error("failed to create session", zap.Error(err))
 		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("failed to create session: %w", err))
 	}

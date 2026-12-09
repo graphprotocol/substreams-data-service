@@ -36,7 +36,7 @@ func newSigningTestSession(t *testing.T) *sidecarlib.Session {
 	)
 	collectionID, err := horizon.CollectionIDFromSessionID(sess.ID)
 	require.NoError(t, err)
-	sess.CollectionID = collectionID
+	sess.SetCredential(collectionID, nil)
 	return sess
 }
 
@@ -54,7 +54,7 @@ func TestSignRAVForRequest_FirstRequestSignsUnderSessionCollectionID(t *testing.
 	signed, err := s.signRAVForRequest(sess, ravRequest(nil, 5))
 	require.NoError(t, err)
 
-	require.Equal(t, sess.CollectionID, signed.Message.CollectionID)
+	require.Equal(t, sess.CollectionID(), signed.Message.CollectionID)
 	require.Equal(t, int64(5), signed.Message.ValueAggregate.Int64())
 	require.Same(t, signed, sess.CurrentRAV)
 }
@@ -70,7 +70,7 @@ func TestSignRAVForRequest_BuildsOnOwnRecord(t *testing.T) {
 	require.NoError(t, err)
 
 	require.Equal(t, int64(8), second.Message.ValueAggregate.Int64())
-	require.Equal(t, sess.CollectionID, second.Message.CollectionID)
+	require.Equal(t, sess.CollectionID(), second.Message.CollectionID)
 	require.Same(t, second, sess.CurrentRAV)
 }
 
@@ -110,7 +110,7 @@ func TestSignRAVForRequest_NoLocalRecordRefusesProviderBase(t *testing.T) {
 	s := newSigningTestSidecar(t)
 	sess := newSigningTestSession(t)
 
-	providerBase, err := s.signRAV(sess.CollectionID, sess.Payer, sess.DataService, sess.Receiver, 1, big.NewInt(7), nil)
+	providerBase, err := s.signRAV(sess.CollectionID(), sess.Payer, sess.DataService, sess.Receiver, 1, big.NewInt(7), nil)
 	require.NoError(t, err)
 
 	_, err = s.signRAVForRequest(sess, ravRequest(providerBase, 1))

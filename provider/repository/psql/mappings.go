@@ -40,7 +40,7 @@ type sessionRow struct {
 	BaselineReqs   int64 `db:"baseline_reqs"`
 	BaselineCost   grt   `db:"baseline_cost"`
 
-	// AuthRAVDigest is NULL for sessions started without an initial RAV.
+	// AuthRAVDigest is NULL for legacy sessions created before migration 000002.
 	AuthRAVDigest []byte `db:"auth_rav_digest"`
 }
 

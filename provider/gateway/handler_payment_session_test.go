@@ -410,8 +410,11 @@ func TestSubmitRAV_RejectsRAVWithWrongCollectionID(t *testing.T) {
 		}))
 	}
 
-	_, err = submit(horizon.CollectionID{})
-	require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
+	rejected, err := submit(horizon.CollectionID{})
+	require.NoError(t, err)
+	require.False(t, rejected.Msg.Accepted)
+	require.False(t, rejected.Msg.ShouldContinue)
+	require.Contains(t, rejected.Msg.RejectionReason, "collection ID does not match session")
 
 	resp, err := submit(mustCollectionID(t, sessionID))
 	require.NoError(t, err)

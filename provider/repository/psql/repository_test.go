@@ -79,6 +79,28 @@ func TestSession_AuthRAVDigestRoundTrips(t *testing.T) {
 	})
 }
 
+func TestSessionCreate_RejectsDuplicateAuthRAVDigest(t *testing.T) {
+	withTestDB(t, func(db *Database) {
+		ctx := context.Background()
+		payer := eth.MustNewAddress("0x1234567890123456789012345678901234567890")
+		receiver := eth.MustNewAddress("0x2234567890123456789012345678901234567890")
+		dataService := eth.MustNewAddress("0x3234567890123456789012345678901234567890")
+		digest := eth.Hash(bytes.Repeat([]byte{0xab}, 32))
+
+		first := repository.NewSession("first", payer, receiver, dataService, sds.PricingConfig{})
+		first.AuthRAVDigest = digest
+		require.NoError(t, db.SessionCreate(ctx, first))
+
+		second := repository.NewSession("second", payer, receiver, dataService, sds.PricingConfig{})
+		second.AuthRAVDigest = digest
+		require.ErrorIs(t, db.SessionCreate(ctx, second), repository.ErrAuthDigestConflict)
+
+		// NULL digests never conflict.
+		require.NoError(t, db.SessionCreate(ctx, repository.NewSession("n1", payer, receiver, dataService, sds.PricingConfig{})))
+		require.NoError(t, db.SessionCreate(ctx, repository.NewSession("n2", payer, receiver, dataService, sds.PricingConfig{})))
+	})
+}
+
 func TestSessionWithRAV(t *testing.T) {
 	withTestDB(t, func(db *Database) {
 		ctx := context.Background()

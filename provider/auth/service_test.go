@@ -300,6 +300,7 @@ func TestValidateAuth_RejectsSessionWithoutAuthDigest(t *testing.T) {
 	_, err := svc.ValidateAuth(context.Background(), connect.NewRequest(req))
 
 	requireUnauthenticated(t, err)
+	assert.Contains(t, err.Error(), "no credential RAV")
 }
 
 // mockAuthorizer implements auth.CollectorAuthorizer for testing.
