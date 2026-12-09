@@ -369,8 +369,6 @@ func TestConsumerIngress_CreatesFreshSessionAfterInterruptedStream(t *testing.T)
 
 	sessionsByID := make(map[string]*repository.Session, 2)
 	for _, session := range sessions {
-		require.NotNil(t, session.CurrentRAV)
-		require.NotNil(t, session.CurrentRAV.Message)
 		sessionsByID[session.ID] = session
 	}
 
@@ -378,8 +376,9 @@ func TestConsumerIngress_CreatesFreshSessionAfterInterruptedStream(t *testing.T)
 	secondSession := sessionsByID[observedSessionIDs[1]]
 	require.NotNil(t, firstSession)
 	require.NotNil(t, secondSession)
+	require.NotNil(t, firstSession.CurrentRAV)
 	require.Positive(t, firstSession.CurrentRAV.Message.ValueAggregate.Sign(), "first interrupted session should have accepted non-zero RAV lineage")
-	require.Zero(t, secondSession.CurrentRAV.Message.ValueAggregate.Sign(), "fresh retry session RAV lineage must start from zero")
+	require.Nil(t, secondSession.CurrentRAV, "fresh retry session RAV lineage must start empty")
 }
 
 func TestConsumerIngress_FiniteEOFReturnsPromptlyWithoutControlStop(t *testing.T) {

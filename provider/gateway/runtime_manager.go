@@ -141,10 +141,6 @@ func (m *runtimeManager) evaluateMeteredUsage(ctx context.Context, gateway *Gate
 		return nil
 	}
 
-	if session.CurrentRAV == nil {
-		return nil
-	}
-
 	blocks, bytes, reqs, deltaCost := session.UsageDeltaSinceBaseline()
 	usage := &commonv1.Usage{
 		BlocksProcessed:  blocks,
@@ -156,7 +152,7 @@ func (m *runtimeManager) evaluateMeteredUsage(ctx context.Context, gateway *Gate
 	resp := &providerv1.PaymentSessionResponse{
 		Message: &providerv1.PaymentSessionResponse_RavRequest{
 			RavRequest: &providerv1.RAVRequest{
-				CurrentRav: sidecar.HorizonSignedRAVToProto(session.CurrentRAV),
+				CurrentRav: sidecar.HorizonSignedRAVToProto(session.CurrentRAV), // nil until the first RAV is accepted
 				Usage:      usage,
 				Deadline:   uint64(time.Now().Add(30 * time.Second).Unix()),
 			},

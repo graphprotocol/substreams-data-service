@@ -1,6 +1,7 @@
 package psql
 
 import (
+	"bytes"
 	"context"
 	"math/big"
 	"testing"
@@ -52,6 +53,51 @@ func TestSessionCreateAndGet(t *testing.T) {
 		assert.Equal(t, session.Status, retrieved.Status)
 		assert.Equal(t, session.Metadata, retrieved.Metadata)
 		assert.Nil(t, retrieved.CurrentRAV)
+	})
+}
+
+func TestSession_AuthRAVDigestRoundTrips(t *testing.T) {
+	withTestDB(t, func(db *Database) {
+		ctx := context.Background()
+		payer := eth.MustNewAddress("0x1234567890123456789012345678901234567890")
+		receiver := eth.MustNewAddress("0x2234567890123456789012345678901234567890")
+		dataService := eth.MustNewAddress("0x3234567890123456789012345678901234567890")
+
+		bound := repository.NewSession("bound", payer, receiver, dataService, sds.PricingConfig{})
+		bound.AuthRAVDigest = eth.Hash(bytes.Repeat([]byte{0xab}, 32))
+		require.NoError(t, db.SessionCreate(ctx, bound))
+		unbound := repository.NewSession("unbound", payer, receiver, dataService, sds.PricingConfig{})
+		require.NoError(t, db.SessionCreate(ctx, unbound))
+
+		got, err := db.SessionGet(ctx, "bound")
+		require.NoError(t, err)
+		assert.Equal(t, bound.AuthRAVDigest, got.AuthRAVDigest)
+
+		got, err = db.SessionGet(ctx, "unbound")
+		require.NoError(t, err)
+		assert.Empty(t, got.AuthRAVDigest)
+	})
+}
+
+func TestSessionCreate_RejectsDuplicateAuthRAVDigest(t *testing.T) {
+	withTestDB(t, func(db *Database) {
+		ctx := context.Background()
+		payer := eth.MustNewAddress("0x1234567890123456789012345678901234567890")
+		receiver := eth.MustNewAddress("0x2234567890123456789012345678901234567890")
+		dataService := eth.MustNewAddress("0x3234567890123456789012345678901234567890")
+		digest := eth.Hash(bytes.Repeat([]byte{0xab}, 32))
+
+		first := repository.NewSession("first", payer, receiver, dataService, sds.PricingConfig{})
+		first.AuthRAVDigest = digest
+		require.NoError(t, db.SessionCreate(ctx, first))
+
+		second := repository.NewSession("second", payer, receiver, dataService, sds.PricingConfig{})
+		second.AuthRAVDigest = digest
+		require.ErrorIs(t, db.SessionCreate(ctx, second), repository.ErrAuthDigestConflict)
+
+		// NULL digests never conflict.
+		require.NoError(t, db.SessionCreate(ctx, repository.NewSession("n1", payer, receiver, dataService, sds.PricingConfig{})))
+		require.NoError(t, db.SessionCreate(ctx, repository.NewSession("n2", payer, receiver, dataService, sds.PricingConfig{})))
 	})
 }
 
@@ -1049,3 +1095,28 @@ func TestSessionApplyUsage(t *testing.T) {
 }
 
 // TestCascadeDelete was removed because SessionDelete is not used in production code
+
+func TestSession_WithoutRAVRoundTrips(t *testing.T) {
+	withTestDB(t, func(db *Database) {
+		ctx := context.Background()
+
+		session := createTestCollectionSession(t, ctx, db, "session-without-rav")
+
+		got, err := db.SessionGet(ctx, session.ID)
+		require.NoError(t, err)
+		require.Nil(t, got.CurrentRAV)
+
+		listed, err := db.SessionList(ctx, repository.SessionFilter{})
+		require.NoError(t, err)
+		require.Len(t, listed, 1)
+		require.Nil(t, listed[0].CurrentRAV)
+
+		rav := newPSQLCollectionRAV(session.Payer, session.Receiver, session.DataService, big.NewInt(5))
+		require.NoError(t, db.SessionUpdateRAVAndBaseline(ctx, session.ID, rav, 0, 0, 0, big.NewInt(0)))
+
+		got, err = db.SessionGet(ctx, session.ID)
+		require.NoError(t, err)
+		require.NotNil(t, got.CurrentRAV)
+		require.Equal(t, 0, big.NewInt(5).Cmp(got.CurrentRAV.Message.ValueAggregate))
+	})
+}

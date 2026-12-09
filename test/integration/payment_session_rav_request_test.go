@@ -91,15 +91,18 @@ func TestPaymentSession_ProviderRequestsRAVOnUsage(t *testing.T) {
 	resp, err := stream.Receive()
 	require.NoError(t, err)
 	require.NotNil(t, resp.GetRavRequest(), "expected provider to emit a rav_request")
-	require.NotNil(t, resp.GetRavRequest().GetCurrentRav())
+	require.Nil(t, resp.GetRavRequest().GetCurrentRav(), "first rav_request must carry no current_rav")
 	require.NotNil(t, resp.GetRavRequest().GetUsage())
 	require.Equal(t, uint64(1), resp.GetRavRequest().GetUsage().GetBlocksProcessed())
 	require.Equal(t, big.NewInt(1).Bytes(), resp.GetRavRequest().GetUsage().GetCost().GetBytes())
 
-	current := resp.GetRavRequest().GetCurrentRav().GetRav().GetValueAggregate().ToNative()
-	nextValue := new(big.Int).Add(current.BigInt(), big.NewInt(1))
+	nextValue := big.NewInt(1)
+
+	collectionID, err := horizon.CollectionIDFromSessionID(startResp.Msg.SessionId)
+	require.NoError(t, err)
 
 	rav1 := &horizon.RAV{
+		CollectionID:    collectionID,
 		Payer:           env.Payer.Address,
 		DataService:     env.DataService.Address,
 		ServiceProvider: env.ServiceProvider.Address,
@@ -172,7 +175,7 @@ func TestPaymentSession_AcceptsExactSnapshotAfterAdditionalMetering(t *testing.T
 	// Additional usage arrives after the provider emitted the request but before the client answers it.
 	reportMeteredUsage(t, ctx, usageService, env.Payer.Address, env.ServiceProvider.Address, startResp.Msg.SessionId, 1, 0, 1)
 
-	signedRAV1 := signExactRequestedRAV(t, env.Domain(), setup.SignerKey, env.Payer.Address, env.DataService.Address, env.ServiceProvider.Address, resp1.GetRavRequest())
+	signedRAV1 := signExactRequestedRAV(t, startResp.Msg.SessionId, env.Domain(), setup.SignerKey, env.Payer.Address, env.DataService.Address, env.ServiceProvider.Address, resp1.GetRavRequest())
 	require.NoError(t, stream.Send(&providerv1.PaymentSessionRequest{
 		SessionId: startResp.Msg.SessionId,
 		Message: &providerv1.PaymentSessionRequest_RavSubmission{
@@ -246,7 +249,7 @@ func TestPaymentSession_RejectsRAVThatOverpaysInFlightRequest(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, resp1.GetRavRequest())
 
-	signedRAV1 := signRequestedRAVDelta(t, env.Domain(), setup.SignerKey, env.Payer.Address, env.DataService.Address, env.ServiceProvider.Address, resp1.GetRavRequest(), big.NewInt(2))
+	signedRAV1 := signRequestedRAVDelta(t, startResp.Msg.SessionId, env.Domain(), setup.SignerKey, env.Payer.Address, env.DataService.Address, env.ServiceProvider.Address, resp1.GetRavRequest(), big.NewInt(2))
 	require.NoError(t, stream.Send(&providerv1.PaymentSessionRequest{
 		SessionId: startResp.Msg.SessionId,
 		Message: &providerv1.PaymentSessionRequest_RavSubmission{
@@ -305,7 +308,7 @@ func TestSubmitRAV_IsRejectedWhileRuntimeRAVRequestIsInFlight(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, resp1.GetRavRequest())
 
-	signedRAV1 := signExactRequestedRAV(t, env.Domain(), setup.SignerKey, env.Payer.Address, env.DataService.Address, env.ServiceProvider.Address, resp1.GetRavRequest())
+	signedRAV1 := signExactRequestedRAV(t, startResp.Msg.SessionId, env.Domain(), setup.SignerKey, env.Payer.Address, env.DataService.Address, env.ServiceProvider.Address, resp1.GetRavRequest())
 	submitResp, err := gatewayClient.SubmitRAV(ctx, connect.NewRequest(&providerv1.SubmitRAVRequest{
 		SessionId: startResp.Msg.SessionId,
 		SignedRav: sidecar.HorizonSignedRAVToProto(signedRAV1),
@@ -337,6 +340,7 @@ func TestSubmitRAV_IsRejectedWhileRuntimeRAVRequestIsInFlight(t *testing.T) {
 
 func signExactRequestedRAV(
 	t *testing.T,
+	sessionID string,
 	domain *horizon.Domain,
 	signerKey *eth.PrivateKey,
 	payer eth.Address,
@@ -346,11 +350,12 @@ func signExactRequestedRAV(
 ) *horizon.SignedRAV {
 	t.Helper()
 
-	return signRequestedRAVDelta(t, domain, signerKey, payer, dataService, serviceProvider, req, req.GetUsage().GetCost().ToBigInt())
+	return signRequestedRAVDelta(t, sessionID, domain, signerKey, payer, dataService, serviceProvider, req, req.GetUsage().GetCost().ToBigInt())
 }
 
 func signRequestedRAVDelta(
 	t *testing.T,
+	sessionID string,
 	domain *horizon.Domain,
 	signerKey *eth.PrivateKey,
 	payer eth.Address,
@@ -361,15 +366,20 @@ func signRequestedRAVDelta(
 ) *horizon.SignedRAV {
 	t.Helper()
 	require.NotNil(t, req)
-	require.NotNil(t, req.GetCurrentRav())
-	require.NotNil(t, req.GetCurrentRav().GetRav())
 	require.NotNil(t, req.GetUsage())
 	require.NotNil(t, delta)
 
-	current := req.GetCurrentRav().GetRav().GetValueAggregate().ToBigInt()
+	current := big.NewInt(0)
+	if req.GetCurrentRav() != nil {
+		current = req.GetCurrentRav().GetRav().GetValueAggregate().ToBigInt()
+	}
 	nextValue := new(big.Int).Add(current, delta)
 
+	collectionID, err := horizon.CollectionIDFromSessionID(sessionID)
+	require.NoError(t, err)
+
 	rav := &horizon.RAV{
+		CollectionID:    collectionID,
 		Payer:           payer,
 		DataService:     dataService,
 		ServiceProvider: serviceProvider,

@@ -71,7 +71,7 @@ func TestPaymentSession_StopsOnLowFunds(t *testing.T) {
 	require.Nil(t, resp.GetRavRequest())
 
 	need := resp.GetNeedMoreFunds()
-	require.Len(t, need.GetOutstandingRavs(), 1)
+	require.Empty(t, need.GetOutstandingRavs())
 	require.Equal(t, 0, need.GetTotalOutstanding().ToBigInt().Cmp(big.NewInt(0)))
 	require.Equal(t, 0, need.GetEscrowBalance().ToBigInt().Cmp(big.NewInt(1)))
 	require.Equal(t, 0, need.GetMinimumNeeded().ToBigInt().Cmp(big.NewInt(1)))
@@ -81,8 +81,7 @@ func TestPaymentSession_StopsOnLowFunds(t *testing.T) {
 	require.Equal(t, repository.SessionStatusTerminated, session.Status)
 	require.Equal(t, commonv1.EndReason_END_REASON_PAYMENT_ISSUE, session.EndReason)
 	require.NotNil(t, session.EndedAt)
-	require.NotNil(t, session.CurrentRAV)
-	require.Equal(t, 0, session.CurrentRAV.Message.ValueAggregate.Cmp(big.NewInt(0)))
+	require.Nil(t, session.CurrentRAV)
 	require.Equal(t, uint64(0), session.BaselineBlocks)
 	require.Equal(t, 0, session.BaselineCost.Cmp(big.NewInt(0)))
 	require.Equal(t, 0, session.TotalCost.Cmp(big.NewInt(2)))
@@ -142,7 +141,7 @@ func TestPaymentSession_StaleRAVSubmissionAfterLowFundsStillSurfacesPaymentIssue
 
 	reportMeteredUsage(t, ctx, usageService, payer.Address, serviceProvider.Address, startResp.Msg.SessionId, 1, 0, 1)
 
-	signedRAV := signExactRequestedRAV(t, env.Domain(), setup.SignerKey, payer.Address, env.DataService.Address, serviceProvider.Address, firstResp.GetRavRequest())
+	signedRAV := signExactRequestedRAV(t, startResp.Msg.SessionId, env.Domain(), setup.SignerKey, payer.Address, env.DataService.Address, serviceProvider.Address, firstResp.GetRavRequest())
 	require.NoError(t, stream.Send(&providerv1.PaymentSessionRequest{
 		SessionId: startResp.Msg.SessionId,
 		Message: &providerv1.PaymentSessionRequest_RavSubmission{

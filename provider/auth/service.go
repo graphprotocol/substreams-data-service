@@ -3,6 +3,7 @@
 package auth
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"fmt"
@@ -139,7 +140,7 @@ func (s *AuthService) ValidateAuth(
 		logger.Debug("extracted session ID from header", zap.String("session_id", validatedSessionID))
 
 		// Validate session if provided
-		if err := s.validateSession(ctx, validatedSessionID, result.OrganizationId); err != nil {
+		if err := s.validateSession(ctx, validatedSessionID, result.OrganizationId, horizonRAV); err != nil {
 			logger.Warn("session validation failed",
 				zap.String("session_id", validatedSessionID),
 				zap.String("organization_id", result.OrganizationId),
@@ -293,7 +294,7 @@ func (s *AuthService) isSignerAuthorized(ctx context.Context, payer, signer eth.
 
 // validateSession validates that a session exists, is active, and hasn't expired.
 // It also verifies that the session belongs to the authenticated organization (payer).
-func (s *AuthService) validateSession(ctx context.Context, sessionID, organizationID string) error {
+func (s *AuthService) validateSession(ctx context.Context, sessionID, organizationID string, headerRAV *horizon.SignedRAV) error {
 	if s.repository == nil {
 		return fmt.Errorf("session validation not available (repository not configured)")
 	}
@@ -320,6 +321,18 @@ func (s *AuthService) validateSession(ctx context.Context, sessionID, organizati
 	// organizationID is the payer address from the RAV
 	if sess.Payer.Pretty() != organizationID {
 		return fmt.Errorf("session payer mismatch (session: %s, auth: %s)", sess.Payer.Pretty(), organizationID)
+	}
+
+	// Verify the header RAV is the credential this session was started with
+	if len(sess.AuthRAVDigest) == 0 {
+		return fmt.Errorf("session has no credential RAV")
+	}
+	ravDigest, err := horizon.HashTypedData(s.domain, headerRAV.Message)
+	if err != nil {
+		return fmt.Errorf("hashing RAV: %w", err)
+	}
+	if !bytes.Equal(ravDigest, sess.AuthRAVDigest) {
+		return fmt.Errorf("RAV does not match session credential")
 	}
 
 	// Update LastKeepAlive to keep the session active

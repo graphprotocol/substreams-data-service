@@ -195,3 +195,42 @@ func TestRuntimeManager_RebindRegeneratesDeliveredPendingRAV(t *testing.T) {
 
 	gateway.runtime.unbindSession(sessionID, reboundEvents)
 }
+
+func TestRuntime_RequestsFirstRAVWithoutCurrentRAV(t *testing.T) {
+	ctx := context.Background()
+	sessionID := "session-first-rav"
+
+	repo := repository.NewInMemoryRepository()
+	session := repository.NewSession(
+		sessionID,
+		eth.MustNewAddress("0x1111111111111111111111111111111111111111"),
+		eth.MustNewAddress("0x2222222222222222222222222222222222222222"),
+		eth.MustNewAddress("0x3333333333333333333333333333333333333333"),
+		repository.PricingConfig{},
+	)
+	session.TotalCost = big.NewInt(10)
+	require.NoError(t, repo.SessionCreate(ctx, session))
+	require.Nil(t, session.CurrentRAV)
+
+	gateway := &Gateway{
+		logger:              zap.NewNop(),
+		domain:              horizon.NewDomain(1337, eth.MustNewAddress("0x4444444444444444444444444444444444444444")),
+		repo:                repo,
+		runtime:             newRuntimeManager(),
+		ravRequestThreshold: big.NewInt(1),
+	}
+
+	events := make(chan *providerv1.PaymentSessionResponse, 1)
+	require.NoError(t, gateway.runtime.bindSession(ctx, gateway, sessionID, events))
+	defer gateway.runtime.unbindSession(sessionID, events)
+
+	select {
+	case resp := <-events:
+		req := resp.GetRavRequest()
+		require.NotNil(t, req, "expected a RAV request for a session without a RAV")
+		require.Nil(t, req.CurrentRav)
+		require.Equal(t, 0, big.NewInt(10).Cmp(req.Usage.Cost.ToBigInt()))
+	case <-time.After(time.Second):
+		t.Fatal("expected a RAV request for a session without a RAV")
+	}
+}

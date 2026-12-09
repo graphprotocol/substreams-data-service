@@ -37,7 +37,13 @@ type Session struct {
 	Receiver    eth.Address // Service provider
 	DataService eth.Address
 
-	// Current RAV state
+	// collectionID is the session's own RAV lineage, derived from ID.
+	collectionID horizon.CollectionID
+
+	// authRAV is the zero-value RAV0 used only for the x-sds-rav data-plane header.
+	authRAV *horizon.SignedRAV
+
+	// CurrentRAV is the last priced RAV this sidecar signed; nil until the first one.
 	CurrentRAV *horizon.SignedRAV
 
 	// Usage tracking
@@ -150,6 +156,31 @@ func (s *Session) GetUsage() *commonv1.Usage {
 		Requests:         s.Requests,
 		Cost:             commonv1.GRTFromBigInt(s.TotalCost),
 	}
+}
+
+// SetCredential sets the session's collection ID and the RAV0 used for the data-plane header.
+func (s *Session) SetCredential(collectionID horizon.CollectionID, authRAV *horizon.SignedRAV) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.collectionID = collectionID
+	s.authRAV = authRAV
+}
+
+// CollectionID returns the session's collection ID.
+func (s *Session) CollectionID() horizon.CollectionID {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	return s.collectionID
+}
+
+// AuthRAV returns the RAV0 used for the data-plane header.
+func (s *Session) AuthRAV() *horizon.SignedRAV {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	return s.authRAV
 }
 
 // SetRAV updates the current RAV

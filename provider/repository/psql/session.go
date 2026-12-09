@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"errors"
 	"math/big"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	commonv1 "github.com/graphprotocol/substreams-data-service/pb/graph/substreams/data_service/common/v1"
 	"github.com/graphprotocol/substreams-data-service/provider/repository"
 	"github.com/jmoiron/sqlx"
+	"github.com/lib/pq"
 )
 
 func init() {
@@ -65,15 +67,23 @@ func (r *Database) SessionCreate(ctx context.Context, session *repository.Sessio
 		"baseline_reqs":     row.BaselineReqs,
 		"baseline_cost":     baselineCostVal,
 	}
+	// NULL (not an empty value) when there is no digest, to satisfy the length check.
+	if len(row.AuthRAVDigest) > 0 {
+		params["auth_rav_digest"] = row.AuthRAVDigest
+	} else {
+		params["auth_rav_digest"] = nil
+	}
+	var err error
 	if session.CurrentRAV != nil {
-		return r.sessionCreateWithRAVTx(ctx, session, params)
+		err = r.sessionCreateWithRAVTx(ctx, session, params)
+	} else {
+		_, err = execOne[sessionRow](ctx, r, "session/create.sql", params)
 	}
-	_, err := execOne[sessionRow](ctx, r, "session/create.sql", params)
-	if err != nil {
-		return err
+	var pqErr *pq.Error
+	if errors.As(err, &pqErr) && pqErr.Code == "23505" && pqErr.Constraint == "sessions_auth_rav_digest_key" {
+		return repository.ErrAuthDigestConflict
 	}
-
-	return nil
+	return err
 }
 
 // SessionGet retrieves a session by ID
