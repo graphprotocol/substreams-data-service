@@ -25,6 +25,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Defined local-stack MVP acceptance as the source of truth for acceptance scenarios, with dummy-blockchain used as a controlled Substreams-compatible data plane.
 - Documented the current runtime image state: published `firehose-core:latest` is compatible with the SDS plugin contract when embedded in a rebuilt dummy-chain image, while published dummy-chain tags remain stale until refreshed upstream.
 - Clarified MVP payment/session identity semantics around fresh sessions, non-reused RAV lineage, no reconnect/resume semantics for MVP, and deferred provider-wide concurrent-stream liability accounting.
+- `StartSession` requires an initial RAV (RAV0) and rejects requests without one, since a session without a credential could never pass data-plane auth. It also rejects an initial RAV with a non-zero value or collection ID.
 - Updated planning docs to mark `MVP-021`, `MVP-025`, `MVP-026`, `MVP-036`, and related validation/runtime tasks complete for the MVP implementation scope.
 - Archived superseded historical plans, MVP planning records, the MVP-specific agent workflow, and completed review tasks under `docs/archive/` and `plans/archive/`.
 
@@ -36,6 +37,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Fixed delayed RAV acceptance, exact-snapshot handling, stale request behavior, and under/overpayment validation in provider-originated `RavRequest` flows.
 - Fixed operator funding approval reset behavior so reset-first flows cannot be skipped accidentally when `--no-wait` is used.
 - Fixed documentation drift around provider public/private surfaces, plugin gateway port/transport, runtime compatibility, TLS/plaintext posture, and local reflex operator flows.
+
+### Security
+
+- Data-plane credentials are bound to their session: the provider stores the EIP-712 digest of the RAV0 accepted at `StartSession` and the auth service only accepts that exact RAV0 for the session, so one session's credential no longer opens another session of the same payer. Sessions started without a credential are refused on the data plane. The `sessions` table gains a nullable `auth_rav_digest` column (migration `000002`).
 
 ### Removed
 

@@ -2,6 +2,7 @@ package psql
 
 import (
 	"database/sql"
+	"slices"
 	"time"
 
 	"github.com/graphprotocol/substreams-data-service/horizon"
@@ -38,6 +39,9 @@ type sessionRow struct {
 	BaselineBytes  int64 `db:"baseline_bytes"`
 	BaselineReqs   int64 `db:"baseline_reqs"`
 	BaselineCost   grt   `db:"baseline_cost"`
+
+	// AuthRAVDigest is NULL for sessions started without an initial RAV.
+	AuthRAVDigest []byte `db:"auth_rav_digest"`
 }
 
 // ravRow represents a RAV record in the database
@@ -146,6 +150,7 @@ func (row *sessionRow) toRepository(rav *horizon.SignedRAV, pricingConfig reposi
 		Receiver:         receiverAddr,
 		DataService:      dataServiceAddr,
 		CurrentRAV:       rav,
+		AuthRAVDigest:    eth.Hash(slices.Clone(row.AuthRAVDigest)),
 		BlocksProcessed:  uint64(row.BlocksProcessed),
 		BytesTransferred: uint64(row.BytesTransferred),
 		Requests:         uint64(row.Requests),
@@ -197,6 +202,7 @@ func fromSession(session *repository.Session) *sessionRow {
 		BaselineBytes:    int64(session.BaselineBytes),
 		BaselineReqs:     int64(session.BaselineReqs),
 		BaselineCost:     newGRT(session.BaselineCost),
+		AuthRAVDigest:    slices.Clone(session.AuthRAVDigest),
 	}
 }
 

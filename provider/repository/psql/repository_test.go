@@ -1,6 +1,7 @@
 package psql
 
 import (
+	"bytes"
 	"context"
 	"math/big"
 	"testing"
@@ -52,6 +53,29 @@ func TestSessionCreateAndGet(t *testing.T) {
 		assert.Equal(t, session.Status, retrieved.Status)
 		assert.Equal(t, session.Metadata, retrieved.Metadata)
 		assert.Nil(t, retrieved.CurrentRAV)
+	})
+}
+
+func TestSession_AuthRAVDigestRoundTrips(t *testing.T) {
+	withTestDB(t, func(db *Database) {
+		ctx := context.Background()
+		payer := eth.MustNewAddress("0x1234567890123456789012345678901234567890")
+		receiver := eth.MustNewAddress("0x2234567890123456789012345678901234567890")
+		dataService := eth.MustNewAddress("0x3234567890123456789012345678901234567890")
+
+		bound := repository.NewSession("bound", payer, receiver, dataService, sds.PricingConfig{})
+		bound.AuthRAVDigest = eth.Hash(bytes.Repeat([]byte{0xab}, 32))
+		require.NoError(t, db.SessionCreate(ctx, bound))
+		unbound := repository.NewSession("unbound", payer, receiver, dataService, sds.PricingConfig{})
+		require.NoError(t, db.SessionCreate(ctx, unbound))
+
+		got, err := db.SessionGet(ctx, "bound")
+		require.NoError(t, err)
+		assert.Equal(t, bound.AuthRAVDigest, got.AuthRAVDigest)
+
+		got, err = db.SessionGet(ctx, "unbound")
+		require.NoError(t, err)
+		assert.Empty(t, got.AuthRAVDigest)
 	})
 }
 

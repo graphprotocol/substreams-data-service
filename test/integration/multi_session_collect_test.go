@@ -10,10 +10,13 @@ import (
 	"testing"
 	"time"
 
+	"connectrpc.com/connect"
 	sds "github.com/graphprotocol/substreams-data-service"
 	consumersidecar "github.com/graphprotocol/substreams-data-service/consumer/sidecar"
 	"github.com/graphprotocol/substreams-data-service/horizon"
 	"github.com/graphprotocol/substreams-data-service/horizon/devenv"
+	authv1 "github.com/graphprotocol/substreams-data-service/pb/graph/substreams/data_service/sds/auth/v1"
+	providerauth "github.com/graphprotocol/substreams-data-service/provider/auth"
 	providergateway "github.com/graphprotocol/substreams-data-service/provider/gateway"
 	"github.com/graphprotocol/substreams-data-service/provider/repository"
 	providerusage "github.com/graphprotocol/substreams-data-service/provider/usage"
@@ -48,8 +51,21 @@ func TestMultipleSessions_RAVsCollectedPerSession(t *testing.T) {
 	var usageService *providerusage.UsageService
 	repo := repository.NewInMemoryRepository()
 
+	// Wired like the provider: the data-plane auth service shares the gateway's repository.
+	authService := providerauth.NewAuthService(env.ServiceProvider.Address, env.Domain(), sidecarlib.NewCollectorQuerier(env.RPCURL, env.Collector.Address), repo)
+	validateAuth := func(sessionID, ravHeader string) error {
+		_, err := authService.ValidateAuth(ctx, connect.NewRequest(&authv1.ValidateAuthRequest{
+			UntrustedHeaders: map[string]*authv1.HeaderValues{
+				sds.HeaderSessionID: {Values: []string{sessionID}},
+				sds.HeaderRAV:       {Values: []string{ravHeader}},
+			},
+		}))
+		return err
+	}
+
 	var blocksMu sync.Mutex
 	blocksBySession := make(map[string]int64, 2)
+	ravHeaderBySession := make(map[string]string, 2)
 	var paidCount atomic.Int32
 	allPaid := make(chan struct{})
 
@@ -65,8 +81,17 @@ func TestMultipleSessions_RAVsCollectedPerSession(t *testing.T) {
 		sessionID := sessionIDs[0]
 		blocks := int64(req.StopBlockNum)
 
+		ravHeaders := md.Get(sds.HeaderRAV)
+		if !assert.Len(t, ravHeaders, 1) {
+			return fmt.Errorf("expected one %s header", sds.HeaderRAV)
+		}
+		if err := validateAuth(sessionID, ravHeaders[0]); !assert.NoError(t, err, "auth must accept session %s with its own RAV header", sessionID) {
+			return err
+		}
+
 		blocksMu.Lock()
 		blocksBySession[sessionID] = blocks
+		ravHeaderBySession[sessionID] = ravHeaders[0]
 		blocksMu.Unlock()
 
 		if err := stream.Send(testBlockResponseAt(req.StopBlockNum-1, []byte(sessionID))); !assert.NoError(t, err) {
@@ -187,6 +212,11 @@ func TestMultipleSessions_RAVsCollectedPerSession(t *testing.T) {
 		collectionIDs = append(collectionIDs, rav.Message.CollectionID)
 	}
 	require.NotEqual(t, collectionIDs[0], collectionIDs[1])
+
+	// A session's RAV header must not authenticate the other session.
+	idA, idB := sessions[0].ID, sessions[1].ID
+	require.ErrorContains(t, validateAuth(idA, ravHeaderBySession[idB]), "RAV does not match session credential")
+	require.ErrorContains(t, validateAuth(idB, ravHeaderBySession[idA]), "RAV does not match session credential")
 
 	for _, session := range sessions {
 		rav := session.CurrentRAV

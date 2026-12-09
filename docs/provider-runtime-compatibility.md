@@ -37,6 +37,7 @@ In practice, this means:
 - compatibility should be treated as an explicit release/deployment concern, not something inferred from "starts successfully"
 - the additive `MVP-040` changes to `provider.v1.GetSessionStatusResponse` (`end_reason`, `payment_control_pending`) are payment control-plane only and backward-compatible for external `firecore` / Substreams runtime tuples because they do not modify the auth/session/usage plugin surfaces
 - the provider operator API and CLI work from `MVP-009`, `MVP-019`, `MVP-020`, and `MVP-032` is also backward-compatible for external `firecore` / Substreams runtime tuples because it adds a separate authenticated operator listener/client path and does not change the auth/session/usage plugin surfaces
+- data-plane auth now requires the session's own RAV0 in `x-sds-rav`: the provider binds the EIP-712 digest of the RAV0 accepted at `StartSession` to the session, and `StartSession` rejects requests without an initial RAV. This is backward-compatible for external `firecore` / Substreams runtime tuples and the SDS plugin because the wire format and plugin contract are unchanged, but consumer sidecars older than this change (which present a later RAV rather than the session's RAV0 on the data plane) are refused by new providers, so upgrade sidecars and providers together
 
 ## Supported MVP Deployment Shape
 

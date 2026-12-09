@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"math/big"
+	"slices"
 	"sync"
 	"time"
 
@@ -658,6 +659,7 @@ func cloneSession(session *Session) *Session {
 	clone.Metadata = cloneStringMap(session.Metadata)
 	clone.EndedAt = cloneTimePtr(session.EndedAt)
 	clone.CurrentRAV = cloneSignedRAV(session.CurrentRAV)
+	clone.AuthRAVDigest = slices.Clone(session.AuthRAVDigest)
 	clone.TotalCost = cloneBigInt(session.TotalCost)
 	clone.BaselineCost = cloneBigInt(session.BaselineCost)
 	return &clone

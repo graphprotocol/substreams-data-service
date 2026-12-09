@@ -19,6 +19,7 @@ SELECT
     baseline_blocks,
     baseline_bytes,
     baseline_reqs,
-    baseline_cost
+    baseline_cost,
+    auth_rav_digest
 FROM sessions
 WHERE id = :id

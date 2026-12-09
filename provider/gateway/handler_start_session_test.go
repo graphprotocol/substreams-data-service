@@ -18,21 +18,33 @@ import (
 
 func TestStartSession_AllowsConcurrentSessionsForSamePayer(t *testing.T) {
 	ctx := context.Background()
-	payer := eth.MustNewAddress("0x1111111111111111111111111111111111111111")
+	payerKey, err := eth.NewPrivateKey("0x0000000000000000000000000000000000000000000000000000000000000046")
+	require.NoError(t, err)
+	payer := payerKey.PublicKey().Address()
 	serviceProvider := eth.MustNewAddress("0x2222222222222222222222222222222222222222")
 	dataService := eth.MustNewAddress("0x3333333333333333333333333333333333333333")
 	collector := eth.MustNewAddress("0x4444444444444444444444444444444444444444")
+	domain := horizon.NewDomain(1337, collector)
 
 	repo := repository.NewInMemoryRepository()
 	gateway, err := New(&Config{
 		ListenAddr:        ":0",
 		ServiceProvider:   serviceProvider,
-		Domain:            horizon.NewDomain(1337, collector),
+		Domain:            domain,
 		CollectorAddr:     collector,
 		DataPlaneEndpoint: "https://data-plane.example",
 		Repository:        repo,
 		TransportConfig:   sidecar.ServerTransportConfig{Plaintext: true},
 	}, zap.NewNop())
+	require.NoError(t, err)
+
+	rav0, err := horizon.Sign(domain, &horizon.RAV{
+		Payer:           payer,
+		ServiceProvider: serviceProvider,
+		DataService:     dataService,
+		TimestampNs:     1,
+		ValueAggregate:  big.NewInt(0),
+	}, payerKey)
 	require.NoError(t, err)
 
 	start := func() *connect.Response[providerv1.StartSessionResponse] {
@@ -42,6 +54,7 @@ func TestStartSession_AllowsConcurrentSessionsForSamePayer(t *testing.T) {
 				Receiver:    commonv1.AddressFromEth(serviceProvider),
 				DataService: commonv1.AddressFromEth(dataService),
 			},
+			InitialRav: sidecar.HorizonSignedRAVToProto(rav0),
 		}))
 		require.NoError(t, err)
 		require.NotNil(t, resp)
@@ -115,4 +128,98 @@ func TestStartSession_DoesNotUseRAV0AsPaymentRAV(t *testing.T) {
 	stored, err := repo.SessionGet(ctx, resp.Msg.SessionId)
 	require.NoError(t, err)
 	require.Nil(t, stored.CurrentRAV)
+}
+
+func TestStartSession_StoresAuthRAVDigest(t *testing.T) {
+	ctx := context.Background()
+	payerKey, err := eth.NewPrivateKey("0x0000000000000000000000000000000000000000000000000000000000000047")
+	require.NoError(t, err)
+	payer := payerKey.PublicKey().Address()
+	serviceProvider := eth.MustNewAddress("0x2222222222222222222222222222222222222222")
+	dataService := eth.MustNewAddress("0x3333333333333333333333333333333333333333")
+	collector := eth.MustNewAddress("0x4444444444444444444444444444444444444444")
+	domain := horizon.NewDomain(1337, collector)
+
+	repo := repository.NewInMemoryRepository()
+	gateway, err := New(&Config{
+		ListenAddr:        ":0",
+		ServiceProvider:   serviceProvider,
+		Domain:            domain,
+		CollectorAddr:     collector,
+		DataPlaneEndpoint: "https://data-plane.example",
+		Repository:        repo,
+		TransportConfig:   sidecar.ServerTransportConfig{Plaintext: true},
+	}, zap.NewNop())
+	require.NoError(t, err)
+
+	escrow := &commonv1.EscrowAccount{
+		Payer:       commonv1.AddressFromEth(payer),
+		Receiver:    commonv1.AddressFromEth(serviceProvider),
+		DataService: commonv1.AddressFromEth(dataService),
+	}
+
+	rav0, err := horizon.Sign(domain, &horizon.RAV{
+		Payer:           payer,
+		ServiceProvider: serviceProvider,
+		DataService:     dataService,
+		TimestampNs:     1,
+		ValueAggregate:  big.NewInt(0),
+	}, payerKey)
+	require.NoError(t, err)
+
+	resp, err := gateway.StartSession(ctx, connect.NewRequest(&providerv1.StartSessionRequest{
+		EscrowAccount: escrow,
+		InitialRav:    sidecar.HorizonSignedRAVToProto(rav0),
+	}))
+	require.NoError(t, err)
+	require.True(t, resp.Msg.Accepted, resp.Msg.RejectionReason)
+
+	want, err := horizon.HashTypedData(domain, rav0.Message)
+	require.NoError(t, err)
+	stored, err := repo.SessionGet(ctx, resp.Msg.SessionId)
+	require.NoError(t, err)
+	require.Equal(t, want, stored.AuthRAVDigest)
+
+	t.Run("rejects start without initial RAV", func(t *testing.T) {
+		resp, err := gateway.StartSession(ctx, connect.NewRequest(&providerv1.StartSessionRequest{EscrowAccount: escrow}))
+		require.NoError(t, err)
+		require.False(t, resp.Msg.Accepted)
+		require.Contains(t, resp.Msg.RejectionReason, "initial RAV is required")
+	})
+
+	startWith := func(t *testing.T, rav *horizon.RAV) *providerv1.StartSessionResponse {
+		signed, err := horizon.Sign(domain, rav, payerKey)
+		require.NoError(t, err)
+		resp, err := gateway.StartSession(ctx, connect.NewRequest(&providerv1.StartSessionRequest{
+			EscrowAccount: escrow,
+			InitialRav:    sidecar.HorizonSignedRAVToProto(signed),
+		}))
+		require.NoError(t, err)
+		return resp.Msg
+	}
+
+	t.Run("rejects initial RAV with non-zero value", func(t *testing.T) {
+		resp := startWith(t, &horizon.RAV{
+			Payer:           payer,
+			ServiceProvider: serviceProvider,
+			DataService:     dataService,
+			TimestampNs:     2,
+			ValueAggregate:  big.NewInt(1),
+		})
+		require.False(t, resp.Accepted)
+		require.Contains(t, resp.RejectionReason, "initial RAV value must be 0")
+	})
+
+	t.Run("rejects initial RAV with non-zero collection ID", func(t *testing.T) {
+		resp := startWith(t, &horizon.RAV{
+			CollectionID:    horizon.CollectionID{1},
+			Payer:           payer,
+			ServiceProvider: serviceProvider,
+			DataService:     dataService,
+			TimestampNs:     3,
+			ValueAggregate:  big.NewInt(0),
+		})
+		require.False(t, resp.Accepted)
+		require.Contains(t, resp.RejectionReason, "initial RAV collection ID must be zero")
+	})
 }

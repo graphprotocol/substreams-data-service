@@ -65,6 +65,12 @@ func (r *Database) SessionCreate(ctx context.Context, session *repository.Sessio
 		"baseline_reqs":     row.BaselineReqs,
 		"baseline_cost":     baselineCostVal,
 	}
+	// NULL (not an empty value) when there is no digest, to satisfy the length check.
+	if len(row.AuthRAVDigest) > 0 {
+		params["auth_rav_digest"] = []byte(row.AuthRAVDigest)
+	} else {
+		params["auth_rav_digest"] = nil
+	}
 	if session.CurrentRAV != nil {
 		return r.sessionCreateWithRAVTx(ctx, session, params)
 	}

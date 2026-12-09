@@ -147,6 +147,11 @@ type Session struct {
 	// Current RAV state
 	CurrentRAV *horizon.SignedRAV
 
+	// AuthRAVDigest is the EIP-712 digest of the RAV0 accepted at StartSession.
+	// The data plane requires the x-sds-rav header to hash to this value.
+	// Empty for sessions started without one.
+	AuthRAVDigest eth.Hash
+
 	// Usage tracking
 	BlocksProcessed  uint64
 	BytesTransferred uint64
