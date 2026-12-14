@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/graphprotocol/substreams-data-service/horizon"
+	"github.com/graphprotocol/substreams-data-service/internal/session"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
 )
@@ -116,4 +117,73 @@ func TestCollectRAVIncremental(t *testing.T) {
 
 	t.Logf("Successfully collected incrementally: first=%d, second=%d, total=%d",
 		collected1, collected2, totalCollected)
+}
+
+func signCollectRAV(t *testing.T, env *TestEnv, setup *TestSetupResult, collectionID horizon.CollectionID, value *big.Int) *horizon.SignedRAV {
+	t.Helper()
+
+	signedRAV, err := horizon.Sign(horizon.NewDomain(env.ChainID, env.Collector.Address), &horizon.RAV{
+		CollectionID:    collectionID,
+		Payer:           env.Payer.Address,
+		ServiceProvider: env.ServiceProvider.Address,
+		DataService:     env.DataService.Address,
+		TimestampNs:     uint64(time.Now().UnixNano()),
+		ValueAggregate:  value,
+		Metadata:        []byte{},
+	}, setup.SignerKey)
+	require.NoError(t, err)
+	return signedRAV
+}
+
+// TestCollectRAV_TwoSessionsBothCollected shows that per-session collection IDs
+// let a provider collect every session of a payer, not just the largest one.
+func TestCollectRAV_TwoSessionsBothCollected(t *testing.T) {
+	env := SetupEnv(t)
+	setup := SetupTestWithSigner(t, env, nil)
+
+	idA, err := horizon.CollectionIDFromSessionID(session.GenerateID())
+	require.NoError(t, err)
+	idB, err := horizon.CollectionIDFromSessionID(session.GenerateID())
+	require.NoError(t, err)
+
+	valueA := big.NewInt(1000000000000000000) // 1 GRT
+	valueB := big.NewInt(500000000000000000)  // 0.5 GRT
+	dataServiceCut := uint64(100000)
+
+	collectedA, err := callDataServiceCollect(env, signCollectRAV(t, env, setup, idA, valueA), dataServiceCut)
+	require.NoError(t, err)
+	require.Equal(t, valueA.Uint64(), collectedA)
+
+	collectedB, err := callDataServiceCollect(env, signCollectRAV(t, env, setup, idB, valueB), dataServiceCut)
+	require.NoError(t, err)
+	require.Equal(t, valueB.Uint64(), collectedB)
+
+	totalA, err := callTokensCollected(env, env.DataService.Address, idA, env.ServiceProvider.Address, env.Payer.Address)
+	require.NoError(t, err)
+	require.Equal(t, valueA.Uint64(), totalA)
+
+	totalB, err := callTokensCollected(env, env.DataService.Address, idB, env.ServiceProvider.Address, env.Payer.Address)
+	require.NoError(t, err)
+	require.Equal(t, valueB.Uint64(), totalB)
+}
+
+// TestCollectRAV_SharedCollectionIDLosesSecondSession documents the bug that
+// per-session collection IDs fix: under one shared ID the smaller session is
+// not collectable once the larger one has been.
+func TestCollectRAV_SharedCollectionIDLosesSecondSession(t *testing.T) {
+	env := SetupEnv(t)
+	setup := SetupTestWithSigner(t, env, nil)
+
+	shared := horizon.CollectionID{}
+	dataServiceCut := uint64(100000)
+
+	_, err := callDataServiceCollect(env, signCollectRAV(t, env, setup, shared, big.NewInt(1000000000000000000)), dataServiceCut)
+	require.NoError(t, err)
+
+	_, err = callDataServiceCollect(env, signCollectRAV(t, env, setup, shared, big.NewInt(500000000000000000)), dataServiceCut)
+	require.Error(t, err, "GraphTallyCollector reverts with InconsistentRAVTokens when the RAV does not exceed what was collected")
+
+	total, err := callTokensCollected(env, env.DataService.Address, shared, env.ServiceProvider.Address, env.Payer.Address)
+	require.NoError(t, err)
+	require.Equal(t, uint64(1000000000000000000), total)
 }

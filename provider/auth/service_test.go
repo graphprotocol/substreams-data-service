@@ -10,6 +10,7 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/graphprotocol/substreams-data-service/horizon"
+	commonv1 "github.com/graphprotocol/substreams-data-service/pb/graph/substreams/data_service/common/v1"
 	authv1 "github.com/graphprotocol/substreams-data-service/pb/graph/substreams/data_service/sds/auth/v1"
 	"github.com/graphprotocol/substreams-data-service/provider/auth"
 	"github.com/graphprotocol/substreams-data-service/provider/repository"
@@ -43,10 +44,15 @@ func newTestKey(seed byte) *eth.PrivateKey {
 // buildSignedRAV creates a ValidateAuthRequest with a signed RAV in headers.
 func buildSignedRAV(t *testing.T, payerKey *eth.PrivateKey, signerKey *eth.PrivateKey, serviceProvider eth.Address, sessionID string) *authv1.ValidateAuthRequest {
 	t.Helper()
+	return buildSignedRAVWithCollection(t, payerKey, signerKey, serviceProvider, sessionID, 0xCA)
+}
+
+func buildSignedRAVWithCollection(t *testing.T, payerKey, signerKey *eth.PrivateKey, serviceProvider eth.Address, sessionID string, collectionByte byte) *authv1.ValidateAuthRequest {
+	t.Helper()
 
 	payerAddr := payerKey.PublicKey().Address()
 	var collectionID horizon.CollectionID
-	collectionID[0] = 0xCA
+	collectionID[0] = collectionByte
 
 	rav := &horizon.RAV{
 		CollectionID:    collectionID,
@@ -83,11 +89,28 @@ func buildSignedRAV(t *testing.T, payerKey *eth.PrivateKey, signerKey *eth.Priva
 	}
 }
 
-func mustCreateAuthSession(t *testing.T, repo *repository.InMemoryRepository, sessionID string, payer eth.Address) {
+// ravDigestOf returns the EIP-712 digest of the RAV carried in req's x-sds-rav header.
+func ravDigestOf(t *testing.T, req *authv1.ValidateAuthRequest) eth.Hash {
+	t.Helper()
+
+	raw, err := base64.StdEncoding.DecodeString(req.UntrustedHeaders["x-sds-rav"].Values[0])
+	require.NoError(t, err)
+	var protoRAV commonv1.SignedRAV
+	require.NoError(t, proto.Unmarshal(raw, &protoRAV))
+	signed, err := sidecar.ProtoSignedRAVToHorizon(&protoRAV)
+	require.NoError(t, err)
+	digest, err := horizon.HashTypedData(testDomain, signed.Message)
+	require.NoError(t, err)
+	return digest
+}
+
+// mustCreateAuthSession creates an active session bound to authDigest (nil for none).
+func mustCreateAuthSession(t *testing.T, repo *repository.InMemoryRepository, sessionID string, payer eth.Address, authDigest eth.Hash) {
 	t.Helper()
 
 	sess := repository.NewSession(sessionID, payer, testServiceProvider, testServiceProvider, repository.PricingConfig{})
 	sess.LastKeepAlive = time.Now()
+	sess.AuthRAVDigest = authDigest
 	require.NoError(t, repo.SessionCreate(context.Background(), sess))
 }
 
@@ -98,11 +121,11 @@ func TestAuthService_ValidateAuth_SelfSigned(t *testing.T) {
 	payerKey := newTestKey(0x01)
 	payerAddr := payerKey.PublicKey().Address()
 	repo := repository.NewInMemoryRepository()
-	mustCreateAuthSession(t, repo, "session-self-signed", payerAddr)
+	req := buildSignedRAV(t, payerKey, payerKey, testServiceProvider, "session-self-signed")
+	mustCreateAuthSession(t, repo, "session-self-signed", payerAddr, ravDigestOf(t, req))
 
 	svc := auth.NewAuthService(testServiceProvider, testDomain, nil, repo)
 
-	req := buildSignedRAV(t, payerKey, payerKey, testServiceProvider, "session-self-signed")
 	resp, err := svc.ValidateAuth(context.Background(), connect.NewRequest(req))
 
 	require.NoError(t, err)
@@ -129,7 +152,7 @@ func TestAuthService_ValidateAuth_WrongServiceProvider(t *testing.T) {
 	payerKey := newTestKey(0x02)
 	differentProvider := eth.MustNewAddress("0x9999999999999999999999999999999999999999")
 	repo := repository.NewInMemoryRepository()
-	mustCreateAuthSession(t, repo, "session-wrong-provider", payerKey.PublicKey().Address())
+	mustCreateAuthSession(t, repo, "session-wrong-provider", payerKey.PublicKey().Address(), nil)
 
 	svc := auth.NewAuthService(testServiceProvider, testDomain, nil, repo)
 
@@ -165,12 +188,12 @@ func TestAuthService_ValidateAuth_AuthorizedDelegateSigner(t *testing.T) {
 
 	payerAddr := payerKey.PublicKey().Address()
 	repo := repository.NewInMemoryRepository()
-	mustCreateAuthSession(t, repo, "session-authorized-delegate", payerAddr)
+	req := buildSignedRAV(t, payerKey, signerKey, testServiceProvider, "session-authorized-delegate")
+	mustCreateAuthSession(t, repo, "session-authorized-delegate", payerAddr, ravDigestOf(t, req))
 
 	// collectorQuerier that always returns true (authorized).
 	svc := auth.NewAuthService(testServiceProvider, testDomain, &mockAuthorizer{authorized: true}, repo)
 
-	req := buildSignedRAV(t, payerKey, signerKey, testServiceProvider, "session-authorized-delegate")
 	resp, err := svc.ValidateAuth(context.Background(), connect.NewRequest(req))
 
 	require.NoError(t, err)
@@ -221,6 +244,63 @@ func TestAuthService_ValidateAuth_MissingSessionID(t *testing.T) {
 	require.ErrorAs(t, err, &connectErr)
 	assert.Equal(t, connect.CodeUnauthenticated, connectErr.Code())
 	assert.Contains(t, connectErr.Message(), "x-sds-session-id")
+}
+
+// twoSessions creates sessions S1 and S2 of one payer, each bound to its own RAV0.
+func twoSessions(t *testing.T) (svc *auth.AuthService, req1, req2 *authv1.ValidateAuthRequest) {
+	t.Helper()
+
+	payerKey := newTestKey(0x10)
+	payer := payerKey.PublicKey().Address()
+	repo := repository.NewInMemoryRepository()
+
+	req1 = buildSignedRAVWithCollection(t, payerKey, payerKey, testServiceProvider, "s1", 0xC1)
+	req2 = buildSignedRAVWithCollection(t, payerKey, payerKey, testServiceProvider, "s2", 0xC2)
+	mustCreateAuthSession(t, repo, "s1", payer, ravDigestOf(t, req1))
+	mustCreateAuthSession(t, repo, "s2", payer, ravDigestOf(t, req2))
+
+	return auth.NewAuthService(testServiceProvider, testDomain, nil, repo), req1, req2
+}
+
+func requireUnauthenticated(t *testing.T, err error) {
+	t.Helper()
+	require.Error(t, err)
+	var connectErr *connect.Error
+	require.ErrorAs(t, err, &connectErr)
+	assert.Equal(t, connect.CodeUnauthenticated, connectErr.Code())
+}
+
+func TestValidateAuth_AcceptsOwnRAV0(t *testing.T) {
+	svc, req1, _ := twoSessions(t)
+
+	for range 2 { // second call is a reconnect
+		resp, err := svc.ValidateAuth(context.Background(), connect.NewRequest(req1))
+		require.NoError(t, err)
+		assert.Equal(t, "s1", resp.Msg.TrustedHeaders["x-sds-session-id"])
+	}
+}
+
+func TestValidateAuth_RejectsRAV0FromOtherSession(t *testing.T) {
+	svc, req1, _ := twoSessions(t)
+
+	req1.UntrustedHeaders["x-sds-session-id"] = &authv1.HeaderValues{Values: []string{"s2"}}
+	_, err := svc.ValidateAuth(context.Background(), connect.NewRequest(req1))
+
+	requireUnauthenticated(t, err)
+	assert.Contains(t, err.Error(), "RAV does not match session credential")
+}
+
+func TestValidateAuth_RejectsSessionWithoutAuthDigest(t *testing.T) {
+	payerKey := newTestKey(0x11)
+	repo := repository.NewInMemoryRepository()
+	mustCreateAuthSession(t, repo, "unbound", payerKey.PublicKey().Address(), nil)
+	svc := auth.NewAuthService(testServiceProvider, testDomain, nil, repo)
+
+	req := buildSignedRAV(t, payerKey, payerKey, testServiceProvider, "unbound")
+	_, err := svc.ValidateAuth(context.Background(), connect.NewRequest(req))
+
+	requireUnauthenticated(t, err)
+	assert.Contains(t, err.Error(), "no credential RAV")
 }
 
 // mockAuthorizer implements auth.CollectorAuthorizer for testing.

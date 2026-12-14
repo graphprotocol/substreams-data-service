@@ -1,6 +1,7 @@
 package repository_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"math/big"
@@ -94,6 +95,19 @@ func TestInMemory_SessionCreate_Get(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "s1", got.ID)
 	assert.Equal(t, "0x1111111111111111111111111111111111111111", got.Payer.Pretty())
+}
+
+func TestInMemory_Session_AuthRAVDigestRoundTrips(t *testing.T) {
+	repo := repository.NewInMemoryRepository()
+	ctx := context.Background()
+
+	s := newTestSession("s1", "0x1111111111111111111111111111111111111111")
+	s.AuthRAVDigest = eth.Hash(bytes.Repeat([]byte{0xab}, 32))
+	require.NoError(t, repo.SessionCreate(ctx, s))
+
+	got, err := repo.SessionGet(ctx, "s1")
+	require.NoError(t, err)
+	assert.Equal(t, s.AuthRAVDigest, got.AuthRAVDigest)
 }
 
 func TestInMemory_SessionCreate_Duplicate(t *testing.T) {
@@ -756,4 +770,22 @@ func TestInMemory_PingAndClose(t *testing.T) {
 
 	require.NoError(t, repo.Ping(ctx))
 	require.NoError(t, repo.Close())
+}
+
+func TestInMemory_SessionCreate_RejectsDuplicateAuthRAVDigest(t *testing.T) {
+	repo := repository.NewInMemoryRepository()
+	ctx := context.Background()
+
+	digest := eth.Hash(bytes.Repeat([]byte{0xab}, 32))
+	s1 := newTestSession("s1", "0x1111111111111111111111111111111111111111")
+	s1.AuthRAVDigest = digest
+	require.NoError(t, repo.SessionCreate(ctx, s1))
+
+	s2 := newTestSession("s2", "0x1111111111111111111111111111111111111111")
+	s2.AuthRAVDigest = digest
+	require.ErrorIs(t, repo.SessionCreate(ctx, s2), repository.ErrAuthDigestConflict)
+
+	// Sessions without a digest never conflict.
+	require.NoError(t, repo.SessionCreate(ctx, newTestSession("s3", "0x1111111111111111111111111111111111111111")))
+	require.NoError(t, repo.SessionCreate(ctx, newTestSession("s4", "0x1111111111111111111111111111111111111111")))
 }

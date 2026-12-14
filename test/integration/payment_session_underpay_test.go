@@ -89,11 +89,15 @@ func TestPaymentSession_RejectsUnderpayingRAV(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, resp.GetRavRequest(), "expected provider to emit a rav_request")
 
-	current := resp.GetRavRequest().GetCurrentRav().GetRav().GetValueAggregate().ToBigInt()
-	require.Equal(t, 0, current.Cmp(big.NewInt(0)))
+	require.Nil(t, resp.GetRavRequest().GetCurrentRav())
+	current := big.NewInt(0)
+
+	collectionID, err := horizon.CollectionIDFromSessionID(startResp.Msg.SessionId)
+	require.NoError(t, err)
 
 	// Underpay: keep same value even though usage delta is 1 wei.
 	ravUnderpay := &horizon.RAV{
+		CollectionID:    collectionID,
 		Payer:           env.Payer.Address,
 		DataService:     env.DataService.Address,
 		ServiceProvider: env.ServiceProvider.Address,

@@ -123,14 +123,9 @@ func (s *Sidecar) bootstrapManagedSession(
 	}
 	logPricingDeviation(s.logger, providerSelection.OraclePricing, providerPricingConfig)
 
-	if gatewayResp.Msg.UseRav != nil {
-		useRAV, err := sidecarlib.ProtoSignedRAVToHorizon(gatewayResp.Msg.UseRav)
-		if err != nil {
-			return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("invalid <use_rav> received from provider gateway: %w", err))
-		}
-		if useRAV != nil {
-			initialRAV = useRAV
-		}
+	collectionID, err := horizon.CollectionIDFromSessionID(sessionID)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("provider returned a session id that cannot be a collection id: %w", err))
 	}
 
 	session, err := s.sessions.CreateWithID(sessionID, input.Payer, providerSelection.Receiver, input.DataService)
@@ -138,7 +133,7 @@ func (s *Sidecar) bootstrapManagedSession(
 		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("unable to create session: %w", err))
 	}
 
-	session.SetRAV(initialRAV)
+	session.SetCredential(collectionID, initialRAV)
 	if effectivePricingConfig != nil {
 		session.SetPricingConfig(effectivePricingConfig)
 	}
@@ -153,7 +148,7 @@ func (s *Sidecar) bootstrapManagedSession(
 
 	return &sessionBootstrapResult{
 		LocalSession:      session,
-		PaymentRAV:        sidecarlib.HorizonSignedRAVToProto(initialRAV),
+		PaymentRAV:        sidecarlib.HorizonSignedRAVToProto(session.AuthRAV()),
 		DataPlaneEndpoint: dataPlaneEndpoint,
 	}, nil
 }

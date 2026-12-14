@@ -19,7 +19,8 @@ INSERT INTO sessions (
     baseline_blocks,
     baseline_bytes,
     baseline_reqs,
-    baseline_cost
+    baseline_cost,
+    auth_rav_digest
 ) VALUES (
     :id,
     :created_at,
@@ -40,7 +41,8 @@ INSERT INTO sessions (
     :baseline_blocks,
     :baseline_bytes,
     :baseline_reqs,
-    :baseline_cost
+    :baseline_cost,
+    :auth_rav_digest
 )
 RETURNING
     id,
@@ -62,4 +64,5 @@ RETURNING
     baseline_blocks,
     baseline_bytes,
     baseline_reqs,
-    baseline_cost
+    baseline_cost,
+    auth_rav_digest
