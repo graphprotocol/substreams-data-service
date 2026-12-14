@@ -10,6 +10,9 @@ import (
 	sidecarlib "github.com/graphprotocol/substreams-data-service/sidecar"
 )
 
+// signRAVForRequest is not atomic: validation reads the last signed RAV and
+// SetRAV stores the new one, so this relies on exactly one payment-control
+// goroutine signing for a session.
 func (s *Sidecar) signRAVForRequest(session *sidecarlib.Session, req *providerv1.RAVRequest) (*horizon.SignedRAV, error) {
 	if req == nil {
 		return nil, fmt.Errorf("rav_request is required")
@@ -21,24 +24,18 @@ func (s *Sidecar) signRAVForRequest(session *sidecarlib.Session, req *providerv1
 		return nil, fmt.Errorf("rav_request.usage.cost is required")
 	}
 
-	// GetRAV, sign and SetRAV are not atomic: this relies on exactly one
-	// payment-control goroutine signing for a session.
-	record := session.GetRAV()
+	baseValue := big.NewInt(0)
 	if req.CurrentRav != nil {
 		provided, err := sidecarlib.ProtoSignedRAVToHorizon(req.CurrentRav)
 		if err != nil {
 			return nil, fmt.Errorf("invalid rav_request.current_rav: %w", err)
 		}
-		if !sameSignedRAV(provided, record) {
-			return nil, fmt.Errorf("rav_request.current_rav does not match the RAV this sidecar last signed")
+		if err := s.validateProvidedBase(session, provided); err != nil {
+			return nil, err
 		}
+		baseValue = provided.Message.ValueAggregate
 	}
-
-	lastValue := big.NewInt(0)
-	if record != nil {
-		lastValue = record.Message.ValueAggregate
-	}
-	nextValue := new(big.Int).Add(lastValue, req.Usage.Cost.ToBigInt())
+	nextValue := new(big.Int).Add(baseValue, req.Usage.Cost.ToBigInt())
 
 	signed, err := s.signRAV(
 		session.CollectionID(),
@@ -57,12 +54,39 @@ func (s *Sidecar) signRAVForRequest(session *sidecarlib.Session, req *providerv1
 	return signed, nil
 }
 
-func sameSignedRAV(provided, record *horizon.SignedRAV) bool {
-	if provided == nil || provided.Message == nil || record == nil || record.Message == nil {
-		return false
+// validateProvidedBase accepts any RAV this sidecar signed for the session, up
+// to its last signed value: the provider may only know an older one when a
+// newer signed RAV never reached it.
+func (s *Sidecar) validateProvidedBase(session *sidecarlib.Session, provided *horizon.SignedRAV) error {
+	record := session.GetRAV()
+	if record == nil {
+		return fmt.Errorf("rav_request.current_rav is set but this sidecar has not signed any RAV for the session")
 	}
 
-	return provided.Message.CollectionID == record.Message.CollectionID &&
-		provided.Message.ValueAggregate.Cmp(record.Message.ValueAggregate) == 0 &&
-		horizon.SignaturesEqual(provided.Signature, record.Signature)
+	signer, err := provided.RecoverSigner(s.domain)
+	if err != nil {
+		return fmt.Errorf("recovering rav_request.current_rav signer: %w", err)
+	}
+	if !sidecarlib.AddressesEqual(signer, s.signerKey.PublicKey().Address()) {
+		return fmt.Errorf("rav_request.current_rav is not signed by this sidecar (signer %s)", signer.Pretty())
+	}
+
+	msg := provided.Message
+	if msg.CollectionID != session.CollectionID() {
+		return fmt.Errorf("rav_request.current_rav collection id does not match the session")
+	}
+	if !sidecarlib.AddressesEqual(msg.Payer, session.Payer) {
+		return fmt.Errorf("rav_request.current_rav payer does not match the session")
+	}
+	if !sidecarlib.AddressesEqual(msg.ServiceProvider, session.Receiver) {
+		return fmt.Errorf("rav_request.current_rav service provider does not match the session")
+	}
+	if !sidecarlib.AddressesEqual(msg.DataService, session.DataService) {
+		return fmt.Errorf("rav_request.current_rav data service does not match the session")
+	}
+	if msg.ValueAggregate.Cmp(record.Message.ValueAggregate) > 0 {
+		return fmt.Errorf("rav_request.current_rav value %s exceeds the last value this sidecar signed (%s)", msg.ValueAggregate, record.Message.ValueAggregate)
+	}
+
+	return nil
 }

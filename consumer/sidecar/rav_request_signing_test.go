@@ -114,6 +114,110 @@ func TestSignRAVForRequest_NoLocalRecordRefusesProviderBase(t *testing.T) {
 	require.NoError(t, err)
 
 	_, err = s.signRAVForRequest(sess, ravRequest(providerBase, 1))
-	require.Error(t, err)
+	require.ErrorContains(t, err, "has not signed any RAV")
 	require.Nil(t, sess.CurrentRAV)
+}
+
+func TestSignRAVForRequest_AcceptsOlderOwnRAVAsBase(t *testing.T) {
+	s := newSigningTestSidecar(t)
+	sess := newSigningTestSession(t)
+
+	a, err := s.signRAVForRequest(sess, ravRequest(nil, 5))
+	require.NoError(t, err)
+	_, err = s.signRAVForRequest(sess, ravRequest(a, 3))
+	require.NoError(t, err)
+
+	next, err := s.signRAVForRequest(sess, ravRequest(a, 4))
+	require.NoError(t, err)
+
+	require.Equal(t, int64(9), next.Message.ValueAggregate.Int64())
+	require.Equal(t, sess.CollectionID(), next.Message.CollectionID)
+	require.Same(t, next, sess.CurrentRAV)
+}
+
+func TestSignRAVForRequest_NilCurrentRAVStartsFromZero(t *testing.T) {
+	s := newSigningTestSidecar(t)
+	sess := newSigningTestSession(t)
+
+	_, err := s.signRAVForRequest(sess, ravRequest(nil, 5))
+	require.NoError(t, err)
+
+	next, err := s.signRAVForRequest(sess, ravRequest(nil, 2))
+	require.NoError(t, err)
+
+	require.Equal(t, int64(2), next.Message.ValueAggregate.Int64())
+	require.Same(t, next, sess.CurrentRAV)
+}
+
+func TestSignRAVForRequest_RefusesCurrentRAVSignedByOtherKey(t *testing.T) {
+	s := newSigningTestSidecar(t)
+	other := newSigningTestSidecar(t)
+	sess := newSigningTestSession(t)
+
+	record, err := s.signRAVForRequest(sess, ravRequest(nil, 5))
+	require.NoError(t, err)
+	foreign, err := other.signRAV(sess.CollectionID(), sess.Payer, sess.DataService, sess.Receiver, 1, big.NewInt(5), nil)
+	require.NoError(t, err)
+
+	_, err = s.signRAVForRequest(sess, ravRequest(foreign, 1))
+	require.ErrorContains(t, err, "not signed by this sidecar")
+	require.Same(t, record, sess.CurrentRAV)
+}
+
+func TestSignRAVForRequest_RefusesCurrentRAVForOtherCollectionID(t *testing.T) {
+	s := newSigningTestSidecar(t)
+	sess := newSigningTestSession(t)
+
+	record, err := s.signRAVForRequest(sess, ravRequest(nil, 5))
+	require.NoError(t, err)
+	otherCollection, err := horizon.CollectionIDFromSessionID(session.GenerateID())
+	require.NoError(t, err)
+	otherID, err := s.signRAV(otherCollection, sess.Payer, sess.DataService, sess.Receiver, 1, big.NewInt(5), nil)
+	require.NoError(t, err)
+
+	_, err = s.signRAVForRequest(sess, ravRequest(otherID, 1))
+	require.ErrorContains(t, err, "collection id")
+	require.Same(t, record, sess.CurrentRAV)
+}
+
+func TestSignRAVForRequest_RefusesCurrentRAVForOtherParties(t *testing.T) {
+	s := newSigningTestSidecar(t)
+	sess := newSigningTestSession(t)
+
+	record, err := s.signRAVForRequest(sess, ravRequest(nil, 5))
+	require.NoError(t, err)
+	other := eth.MustNewAddress("0x00000000000000000000000000000000000000ff")
+
+	cases := map[string]struct {
+		payer, dataService, serviceProvider eth.Address
+		want                                string
+	}{
+		"payer":            {other, sess.DataService, sess.Receiver, "payer"},
+		"data service":     {sess.Payer, other, sess.Receiver, "data service"},
+		"service provider": {sess.Payer, sess.DataService, other, "service provider"},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			base, err := s.signRAV(sess.CollectionID(), c.payer, c.dataService, c.serviceProvider, 1, big.NewInt(5), nil)
+			require.NoError(t, err)
+
+			_, err = s.signRAVForRequest(sess, ravRequest(base, 1))
+			require.ErrorContains(t, err, c.want)
+			require.Same(t, record, sess.CurrentRAV)
+		})
+	}
+}
+
+func TestSignRAVForRequest_RefusesCurrentRAVAboveLastSigned(t *testing.T) {
+	s := newSigningTestSidecar(t)
+	sess := newSigningTestSession(t)
+
+	record, err := s.signRAVForRequest(sess, ravRequest(nil, 5))
+	require.NoError(t, err)
+	higher, err := s.signRAV(sess.CollectionID(), sess.Payer, sess.DataService, sess.Receiver, 1, big.NewInt(6), nil)
+	require.NoError(t, err)
+
+	_, err = s.signRAVForRequest(sess, ravRequest(higher, 1))
+	require.ErrorContains(t, err, "exceeds")
+	require.Same(t, record, sess.CurrentRAV)
 }
