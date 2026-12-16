@@ -87,9 +87,12 @@ func TestCollectRAVIncremental(t *testing.T) {
 	require.NoError(t, err)
 
 	dataServiceCut := uint64(100000) // 10% in PPM
-	collected1, err := callDataServiceCollect(env, signedRAV1, dataServiceCut)
+	collected1, receipt1, err := callDataServiceCollectWithReceipt(env, signedRAV1, dataServiceCut)
 	require.NoError(t, err)
 	require.Equal(t, uint64(1000000000000000000), collected1)
+	tokens1, matches1 := queryFeeCollectedFromReceipt(t, env, receipt1)
+	require.Equal(t, 1, matches1)
+	require.Equal(t, collected1, tokens1.Uint64())
 
 	// Second RAV: 3 GRT total (should collect 2 GRT delta)
 	rav2 := &horizon.RAV{
@@ -105,9 +108,12 @@ func TestCollectRAVIncremental(t *testing.T) {
 	signedRAV2, err := horizon.Sign(domain, rav2, signerKey)
 	require.NoError(t, err)
 
-	collected2, err := callDataServiceCollect(env, signedRAV2, dataServiceCut)
+	collected2, receipt2, err := callDataServiceCollectWithReceipt(env, signedRAV2, dataServiceCut)
 	require.NoError(t, err)
 	require.Equal(t, uint64(2000000000000000000), collected2) // Delta: 2 GRT
+	tokens2, matches2 := queryFeeCollectedFromReceipt(t, env, receipt2)
+	require.Equal(t, 1, matches2)
+	require.Equal(t, collected2, tokens2.Uint64())
 
 	// Verify total tokensCollected is 3 GRT
 	totalCollected, err := callTokensCollected(env, env.DataService.Address, collectionID, env.ServiceProvider.Address, env.Payer.Address)

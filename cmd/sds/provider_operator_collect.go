@@ -8,6 +8,7 @@ import (
 	"math/big"
 
 	"github.com/ethereum/go-ethereum/common"
+	sds "github.com/graphprotocol/substreams-data-service"
 	chainclient "github.com/graphprotocol/substreams-data-service/contracts/chain"
 	horizoncontracts "github.com/graphprotocol/substreams-data-service/contracts/horizon"
 	"github.com/graphprotocol/substreams-data-service/horizon"
@@ -20,6 +21,7 @@ import (
 	. "github.com/streamingfast/cli"
 	"github.com/streamingfast/cli/sflags"
 	"github.com/streamingfast/eth-go"
+	"go.uber.org/zap"
 )
 
 const maxDataServiceCutPPM = 1_000_000
@@ -127,8 +129,19 @@ func runProviderOperatorCollect(cmd *cobra.Command, args []string) error {
 			output.FinalState = formatCollectionState(providerv1.CollectionState_COLLECTION_STATE_COLLECT_PENDING)
 			output.FollowUp = "transaction submitted; wait for the receipt and mark the collection collected or retryable"
 		default:
+			collectedAmount, warning := collectedAmountFromResult(dataService, result, dataServiceAddress, providerKey.Address)
+			if warning != "" {
+				zlog.Warn(warning, zap.String("tx_hash", resultTxHash(result)))
+				output.Warning = warning
+			}
+			if collectedAmount != nil {
+				grt := sds.NewGRTFromBigInt(collectedAmount)
+				output.CollectedAmount = grt.String()
+				output.CollectedAmountRaw = collectedAmount.String()
+			}
+
 			collectedCtx, collectedCancel := providerOperatorContext(cmd)
-			collected, err := markCollectionCollected(collectedCtx, operatorClient, record, resultTxHash(result))
+			collected, err := markCollectionCollected(collectedCtx, operatorClient, record, resultTxHash(result), collectedAmount)
 			collectedCancel()
 			if err != nil {
 				return err
@@ -138,6 +151,22 @@ func runProviderOperatorCollect(cmd *cobra.Command, args []string) error {
 
 		return output.print(format)
 	})
+}
+
+func collectedAmountFromResult(dataService *horizoncontracts.DataService, result *chainclient.TxResult, dataServiceAddress, providerAddress common.Address) (*big.Int, string) {
+	if result == nil || result.Receipt == nil {
+		return nil, "collected amount not recorded: no receipt available"
+	}
+	amount, matches, err := dataService.QueryFeeCollectedFromLogs(result.Receipt.Logs, dataServiceAddress, providerAddress)
+	switch {
+	case err != nil:
+		return nil, fmt.Sprintf("collected amount not recorded: %s", err)
+	case matches == 0:
+		return nil, "collected amount not recorded: no ServicePaymentCollected event in receipt"
+	case matches > 1:
+		return amount, "multiple ServicePaymentCollected events in receipt; recorded the first"
+	}
+	return amount, ""
 }
 
 func parseDataServiceCutPPM(cmd *cobra.Command) uint64 {
@@ -231,12 +260,16 @@ func markCollectionPending(ctx context.Context, client providerOperatorClient, r
 	return resp.Msg.GetCollection(), nil
 }
 
-func markCollectionCollected(ctx context.Context, client providerOperatorClient, record *providerv1.CollectionRecord, txHash string) (*providerv1.CollectionRecord, error) {
-	resp, err := client.client.MarkCollectionCollected(ctx, providerOperatorRequest(client, &providerv1.MarkCollectionCollectedRequest{
+func markCollectionCollected(ctx context.Context, client providerOperatorClient, record *providerv1.CollectionRecord, txHash string, collectedAmount *big.Int) (*providerv1.CollectionRecord, error) {
+	req := &providerv1.MarkCollectionCollectedRequest{
 		Key:           record.GetKey(),
 		ExpectedValue: record.GetValueAggregate(),
 		TxHash:        txHash,
-	}))
+	}
+	if collectedAmount != nil {
+		req.CollectedAmount = commonv1.GRTFromBigInt(collectedAmount)
+	}
+	resp, err := client.client.MarkCollectionCollected(ctx, providerOperatorRequest(client, req))
 	if err != nil {
 		return nil, err
 	}
@@ -272,6 +305,9 @@ type providerCollectOutput struct {
 	DataServiceAddress string `json:"data_service_address,omitempty"`
 	ValueAggregate     string `json:"value_aggregate,omitempty"`
 	ValueAggregateRaw  string `json:"value_aggregate_raw,omitempty"`
+	CollectedAmount    string `json:"collected_amount,omitempty"`
+	CollectedAmountRaw string `json:"collected_amount_raw,omitempty"`
+	Warning            string `json:"warning,omitempty"`
 	StateBefore        string `json:"state_before,omitempty"`
 	PendingState       string `json:"pending_state,omitempty"`
 	FinalState         string `json:"final_state,omitempty"`
@@ -350,6 +386,12 @@ func (o *providerCollectOutput) print(format string) error {
 	fmt.Printf("receiver_address: %s\n", o.ReceiverAddress)
 	fmt.Printf("data_service_address: %s\n", o.DataServiceAddress)
 	fmt.Printf("value_aggregate: %s (raw: %s)\n", o.ValueAggregate, o.ValueAggregateRaw)
+	if o.CollectedAmount != "" {
+		fmt.Printf("collected_amount: %s (raw: %s)\n", o.CollectedAmount, o.CollectedAmountRaw)
+	}
+	if o.Warning != "" {
+		fmt.Printf("warning: %s\n", o.Warning)
+	}
 	fmt.Printf("state_before: %s\n", o.StateBefore)
 	if o.PendingState != "" {
 		fmt.Printf("pending_state: %s\n", o.PendingState)
