@@ -63,6 +63,24 @@ func (s *Gateway) StartSession(
 		}), nil
 	}
 
+	network, err := sidecar.NormalizeNetwork(req.Msg.GetNetwork())
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("invalid <network>: %w", err))
+	}
+	if network == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("<network> is required"))
+	}
+	if network != s.Network() {
+		s.logger.Warn("network mismatch",
+			zap.String("expected", s.Network()),
+			zap.String("got", network),
+		)
+		return connect.NewResponse(&providerv1.StartSessionResponse{
+			Accepted:        false,
+			RejectionReason: fmt.Sprintf("provider serves network %q, not %q", s.Network(), network),
+		}), nil
+	}
+
 	// Validate initial RAV if provided
 	initialRAV, err := sidecar.ProtoSignedRAVToHorizon(req.Msg.InitialRav)
 	if err != nil {

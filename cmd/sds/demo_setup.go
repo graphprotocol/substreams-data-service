@@ -75,7 +75,7 @@ func runDemoSetup(cmd *cobra.Command, args []string) error {
 
 	fmt.Printf("START COMMANDS:\n")
 	fmt.Printf("  Provider gateway:\n")
-	fmt.Printf("    SDS_OPERATOR_READ_TOKEN=local-operator-read-token SDS_ADMIN_WRITE_TOKEN=local-admin-write-token sds provider gateway --repository-dsn \"psql://dev-node:changeme@localhost:5432/dev-node?sslmode=disable\" --grpc-listen-addr=:9001 --plugin-listen-addr=:9003 --operator-listen-addr=:9010 --operator-read-token-env=SDS_OPERATOR_READ_TOKEN --admin-write-token-env=SDS_ADMIN_WRITE_TOKEN --plaintext --plugin-plaintext --service-provider %s --collector-address %s --escrow-address %s --rpc-endpoint %s --data-plane-endpoint \"https://localhost:10016?insecure=true\"\n",
+	fmt.Printf("    SDS_OPERATOR_READ_TOKEN=local-operator-read-token SDS_ADMIN_WRITE_TOKEN=local-admin-write-token sds provider gateway --repository-dsn \"psql://dev-node:changeme@localhost:5432/dev-node?sslmode=disable\" --grpc-listen-addr=:9001 --plugin-listen-addr=:9003 --operator-listen-addr=:9010 --operator-read-token-env=SDS_OPERATOR_READ_TOKEN --admin-write-token-env=SDS_ADMIN_WRITE_TOKEN --plaintext --plugin-plaintext --service-provider %s --collector-address %s --escrow-address %s --rpc-endpoint %s --data-plane-endpoint \"https://localhost:10016?insecure=true\" --network mainnet\n",
 		env.ServiceProvider.Address.Pretty(),
 		env.Collector.Address.Pretty(),
 		env.Escrow.Address.Pretty(),

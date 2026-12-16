@@ -320,7 +320,8 @@ sds provider gateway \
   --collector-address 0x1d01649b4f94722b55b5c3b3e10fe26cd90c1ba9 \
   --escrow-address 0xfc7487a37ca8eac2e64cba61277aa109e9b8631e \
   --rpc-endpoint <RPC_URL_FROM_DEVENV> \
-  --data-plane-endpoint "https://localhost:10016?insecure=true"
+  --data-plane-endpoint "https://localhost:10016?insecure=true" \
+  --network mainnet
 
 # Using PostgreSQL repository
 sds provider gateway \
@@ -334,7 +335,8 @@ sds provider gateway \
   --collector-address 0x1d01649b4f94722b55b5c3b3e10fe26cd90c1ba9 \
   --escrow-address 0xfc7487a37ca8eac2e64cba61277aa109e9b8631e \
   --rpc-endpoint <RPC_URL_FROM_DEVENV> \
-  --data-plane-endpoint "https://localhost:10016?insecure=true"
+  --data-plane-endpoint "https://localhost:10016?insecure=true" \
+  --network mainnet
 ```
 
 #### Horizon Package (`horizon/`)

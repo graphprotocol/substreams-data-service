@@ -39,6 +39,7 @@ func TestPaymentSession_BindsToSessionID(t *testing.T) {
 	domain := env.Domain()
 
 	providerConfig := &providergateway.Config{
+		Network:           "mainnet",
 		ListenAddr:        ":19006",
 		ServiceProvider:   env.ServiceProvider.Address,
 		Domain:            domain,
@@ -77,6 +78,7 @@ func TestPaymentSession_BindsToSessionID(t *testing.T) {
 	require.NoError(t, err)
 
 	startResp, err := gatewayClient.StartSession(ctx, connect.NewRequest(&providerv1.StartSessionRequest{
+		Network: "mainnet",
 		EscrowAccount: &commonv1.EscrowAccount{
 			Payer:       commonv1.AddressFromEth(env.Payer.Address),
 			Receiver:    commonv1.AddressFromEth(env.ServiceProvider.Address),

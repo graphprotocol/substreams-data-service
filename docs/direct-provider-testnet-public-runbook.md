@@ -226,6 +226,7 @@ sds provider gateway \
   --escrow-address="$PAYMENTS_ESCROW_ADDRESS" \
   --rpc-endpoint="$ARBITRUM_SEPOLIA_RPC_URL" \
   --data-plane-endpoint="$PROVIDER_SUBSTREAMS_ENDPOINT" \
+  --network=<substreams-network> \
   --pricing-config=/etc/sds/pricing/pricing.yaml \
   --tls-cert-file=/tls/tls.crt \
   --tls-key-file=/tls/tls.key
@@ -399,6 +400,7 @@ payer_address: "<PAYER_ADDRESS>"
 receiver_address: "<SERVICE_PROVIDER_ADDRESS>"
 data_service_address: "0xEfaBE63f10C44B43586E54CD0d62C251b8Ee3E3B"
 provider_control_plane_endpoint: "https://<provider-payment-gateway>"
+network: <substreams-network>
 ```
 
 Run the local consumer sidecar:

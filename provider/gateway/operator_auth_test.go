@@ -13,6 +13,7 @@ import (
 
 func TestAuthorizeOperator(t *testing.T) {
 	gateway, err := New(&Config{
+		Network:    "mainnet",
 		ListenAddr: ":0",
 		OperatorAuthConfig: operatorauth.Config{
 			ReadBearerToken:  "read-token",

@@ -23,48 +23,40 @@ type initProviderSelection struct {
 	Receiver             eth.Address
 }
 
-var networkAliases = map[string]string{
-	"arb":              "arbitrum-one",
-	"arb-one":          "arbitrum-one",
-	"arbitrum":         "arbitrum-one",
-	"arbitrum-mainnet": "arbitrum-one",
-	"arbitrum-one":     "arbitrum-one",
-	"base":             "base",
-	"base-mainnet":     "base",
-	"eth":              "mainnet",
-	"eth-mainnet":      "mainnet",
-	"ethereum":         "mainnet",
-	"ethereum-mainnet": "mainnet",
-	"mainnet":          "mainnet",
-	"matic":            "polygon",
-	"matic-mainnet":    "polygon",
-	"polygon":          "polygon",
-	"polygon-mainnet":  "polygon",
-	"sepolia":          "sepolia",
-}
+var errNetworkRequired = errors.New("either <substreams_package.network> or <requested_network> is required when <provider_control_plane_endpoint> is not set")
 
-func normalizeNetworkKey(raw string) (string, error) {
-	network := strings.TrimSpace(raw)
-	if network == "" {
-		return "", nil
+func resolveDirectNetwork(pkg *pbsubstreams.Package, requested, configured string) (string, error) {
+	requestedNetwork, err := sidecarlib.NormalizeNetwork(requested)
+	if err != nil {
+		return "", fmt.Errorf("invalid <requested_network>: %w", err)
+	}
+	configuredNetwork, err := sidecarlib.NormalizeNetwork(configured)
+	if err != nil {
+		return "", fmt.Errorf("invalid sidecar <network>: %w", err)
 	}
 
-	network = strings.ToLower(network)
-	network = strings.ReplaceAll(network, "_", "-")
-	network = strings.Join(strings.Fields(network), "-")
-	if network == "" {
-		return "", errors.New("network is required")
+	if requestedNetwork != "" && configuredNetwork != "" && requestedNetwork != configuredNetwork {
+		return "", fmt.Errorf("requested network %q conflicts with sidecar network %q", requestedNetwork, configuredNetwork)
+	}
+	source := "requested network"
+	if requestedNetwork == "" {
+		requestedNetwork = configuredNetwork
+		source = "sidecar network"
 	}
 
-	if canonical, found := networkAliases[network]; found {
-		return canonical, nil
+	network, err := resolveNetwork(pkg, requestedNetwork, source)
+	if errors.Is(err, errNetworkRequired) {
+		return "", errors.New("either <substreams_package.network>, <requested_network> or the sidecar <network> setting is required when <provider_control_plane_endpoint> is set")
 	}
-
-	return network, nil
+	return network, err
 }
 
 func resolveRequestedNetwork(pkg *pbsubstreams.Package, requested string) (string, error) {
-	requestedNetwork, err := normalizeNetworkKey(requested)
+	return resolveNetwork(pkg, requested, "requested network")
+}
+
+func resolveNetwork(pkg *pbsubstreams.Package, requested, requestedSource string) (string, error) {
+	requestedNetwork, err := sidecarlib.NormalizeNetwork(requested)
 	if err != nil {
 		return "", fmt.Errorf("invalid <requested_network>: %w", err)
 	}
@@ -73,10 +65,10 @@ func resolveRequestedNetwork(pkg *pbsubstreams.Package, requested string) (strin
 		if requestedNetwork != "" {
 			return requestedNetwork, nil
 		}
-		return "", errors.New("either <substreams_package.network> or <requested_network> is required when <provider_control_plane_endpoint> is not set")
+		return "", errNetworkRequired
 	}
 
-	topLevelNetwork, err := normalizeNetworkKey(pkg.GetNetwork())
+	topLevelNetwork, err := sidecarlib.NormalizeNetwork(pkg.GetNetwork())
 	if err != nil {
 		return "", fmt.Errorf("invalid <substreams_package.network>: %w", err)
 	}
@@ -112,7 +104,7 @@ func resolveRequestedNetwork(pkg *pbsubstreams.Package, requested string) (strin
 
 	if derivedNetwork != "" {
 		if requestedNetwork != "" && derivedNetwork != requestedNetwork {
-			return "", fmt.Errorf("package-derived network %q conflicts with requested network %q", derivedNetwork, requestedNetwork)
+			return "", fmt.Errorf("package-derived network %q conflicts with %s %q", derivedNetwork, requestedSource, requestedNetwork)
 		}
 		return derivedNetwork, nil
 	}
@@ -121,7 +113,7 @@ func resolveRequestedNetwork(pkg *pbsubstreams.Package, requested string) (strin
 		return requestedNetwork, nil
 	}
 
-	return "", errors.New("either <substreams_package.network> or <requested_network> is required when <provider_control_plane_endpoint> is not set")
+	return "", errNetworkRequired
 }
 
 func normalizePackageNetworks(networks map[string]*pbsubstreams.NetworkParams) (map[string]struct{}, error) {
@@ -134,7 +126,7 @@ func normalizePackageNetworks(networks map[string]*pbsubstreams.NetworkParams) (
 		if strings.TrimSpace(rawNetwork) == "" {
 			return nil, fmt.Errorf("invalid <substreams_package.networks[%q]>: network is required", rawNetwork)
 		}
-		network, err := normalizeNetworkKey(rawNetwork)
+		network, err := sidecarlib.NormalizeNetwork(rawNetwork)
 		if err != nil {
 			return nil, fmt.Errorf("invalid <substreams_package.networks[%q]>: %w", rawNetwork, err)
 		}
@@ -180,8 +172,14 @@ func (s *Sidecar) resolveProviderSelection(
 			return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("<receiver> is required when <provider_control_plane_endpoint> is set"))
 		}
 
+		network, err := resolveDirectNetwork(substreamsPackage, requestedNetwork, s.network)
+		if err != nil {
+			return nil, connect.NewError(connect.CodeInvalidArgument, err)
+		}
+
 		return &initProviderSelection{
 			ControlPlaneEndpoint: endpoint,
+			Network:              network,
 			Receiver:             *expectedReceiver,
 		}, nil
 	}

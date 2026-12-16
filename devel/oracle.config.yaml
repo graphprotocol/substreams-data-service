@@ -12,18 +12,3 @@ networks:
       - local-dev-provider
     preferred_provider_id: local-dev-provider
 
-  acme:
-    pricing:
-      price_per_block: "0.000115 GRT"
-      price_per_byte: "0.0000000061 GRT"
-    provider_ids:
-      - local-dev-provider
-    preferred_provider_id: local-dev-provider
-
-  test:
-    pricing:
-      price_per_block: "0.000115 GRT"
-      price_per_byte: "0.0000000061 GRT"
-    provider_ids:
-      - local-dev-provider
-    preferred_provider_id: local-dev-provider

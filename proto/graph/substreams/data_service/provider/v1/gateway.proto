@@ -52,6 +52,8 @@ message StartSessionRequest {
   common.v1.EscrowAccount escrow_account = 1;
   // Initial RAV (can be a zero-value RAV for new sessions)
   common.v1.SignedRAV initial_rav = 2;
+  // Graph networks registry name of the network the session is for (e.g. "mainnet"). Required by providers.
+  string network = 3;
 }
 
 message StartSessionResponse {

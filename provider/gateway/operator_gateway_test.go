@@ -32,6 +32,7 @@ func TestNewOperatorGateway_RequiresConfig(t *testing.T) {
 
 func TestOperatorGatewayAuthorizeUsesPaymentGatewayAuthConfig(t *testing.T) {
 	paymentGateway, err := New(&Config{
+		Network:    "mainnet",
 		ListenAddr: ":0",
 		OperatorAuthConfig: operatorauth.Config{
 			ReadBearerToken:  "read-token",
@@ -97,6 +98,7 @@ func TestOperatorGatewayMetricsHandler(t *testing.T) {
 	require.NoError(t, repo.SessionCreate(t.Context(), terminated))
 
 	paymentGateway, err := New(&Config{
+		Network:    "mainnet",
 		ListenAddr: ":0",
 		OperatorAuthConfig: operatorauth.Config{
 			ReadBearerToken:  "read-token",
