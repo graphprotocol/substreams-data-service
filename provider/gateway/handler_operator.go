@@ -313,6 +313,9 @@ func (s *OperatorGateway) MarkCollectionCollected(
 	var collectedAmount *big.Int
 	if req.Msg.GetCollectedAmount() != nil {
 		collectedAmount = req.Msg.GetCollectedAmount().ToBigInt()
+		if collectedAmount.Cmp(expectedValue) > 0 {
+			return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("<collected_amount> exceeds <expected_value>"))
+		}
 	}
 	record, err := s.paymentGateway.repo.CollectionMarkCollected(ctx, key, expectedValue, req.Msg.GetTxHash(), collectedAmount, time.Now())
 	if err != nil {

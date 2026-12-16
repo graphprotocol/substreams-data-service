@@ -8,6 +8,7 @@ import (
 
 	"github.com/ethereum/go-ethereum/accounts/abi"
 	"github.com/ethereum/go-ethereum/common"
+	"github.com/ethereum/go-ethereum/core/types"
 	"github.com/graphprotocol/substreams-data-service/contracts/artifacts"
 	"github.com/graphprotocol/substreams-data-service/horizon"
 	"github.com/streamingfast/eth-go"
@@ -49,6 +50,35 @@ func (d *DataService) PackQueryFeeCollect(signedRAV *horizon.SignedRAV, dataServ
 		return nil, err
 	}
 	return d.PackCollect(ethAddressToCommon(signedRAV.Message.ServiceProvider), PaymentTypeQueryFee, data)
+}
+
+// QueryFeeCollectedFromLogs returns the tokens of the first ServicePaymentCollected log emitted by
+// dataService for serviceProvider with the query fee type, and how many such logs were found.
+func (d *DataService) QueryFeeCollectedFromLogs(logs []*types.Log, dataService, serviceProvider common.Address) (*big.Int, int, error) {
+	event := d.abi.Events["ServicePaymentCollected"]
+	feeTypeTopic := common.BigToHash(new(big.Int).SetUint64(uint64(PaymentTypeQueryFee)))
+	providerTopic := common.BytesToHash(serviceProvider.Bytes())
+
+	var first *big.Int
+	matches := 0
+	for _, log := range logs {
+		if log == nil || log.Address != dataService || len(log.Topics) < 3 {
+			continue
+		}
+		if log.Topics[0] != event.ID || log.Topics[1] != providerTopic || log.Topics[2] != feeTypeTopic {
+			continue
+		}
+
+		values, err := event.Inputs.NonIndexed().Unpack(log.Data)
+		if err != nil {
+			return nil, 0, fmt.Errorf("decoding ServicePaymentCollected log: %w", err)
+		}
+		if matches == 0 {
+			first = values[0].(*big.Int)
+		}
+		matches++
+	}
+	return first, matches, nil
 }
 
 var dataServiceCollectDataABI = mustParseDataServiceCollectDataABI()
