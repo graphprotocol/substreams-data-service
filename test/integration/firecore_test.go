@@ -154,6 +154,7 @@ func TestFirecore(t *testing.T) {
 
 	receiver := env.ServiceProvider.Address
 	sidecarConfig := &sidecar.Config{
+		Network:    "mainnet",
 		ListenAddr: ":9002",
 		SignerKey:  env.Payer.PrivateKey,
 		Domain:     horizon.NewDomain(env.ChainID, env.Collector.Address),
@@ -339,6 +340,7 @@ func TestFirecoreStopsStreamOnLowFunds(t *testing.T) {
 
 	receiver := serviceProvider.Address
 	consumerSidecar := sidecar.New(&sidecar.Config{
+		Network:    "mainnet",
 		ListenAddr: ":9002",
 		SignerKey:  setup.SignerKey,
 		Domain:     horizon.NewDomain(env.ChainID, env.Collector.Address),

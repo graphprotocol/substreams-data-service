@@ -59,6 +59,7 @@ func TestSessionClose_ConsumerEndSession_IsDeprecatedForProviderManagedSessions(
 	time.Sleep(100 * time.Millisecond)
 
 	consumerSidecar := consumersidecar.New(&consumersidecar.Config{
+		Network:         "mainnet",
 		ListenAddr:      ":19029",
 		SignerKey:       setup.SignerKey,
 		Domain:          domain,

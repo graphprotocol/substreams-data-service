@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- Added the session network to the consumer sidecar `StartSession` request, with a new `--network` / `network` sidecar setting as the network fallback for direct-endpoint and v2 requests.
 - Added the standalone oracle service with deployment-managed provider metadata, canonical MVP pricing, recommended-provider selection, and consumer-side oracle discovery.
 - Added consumer sidecar Substreams-compatible ingress as the primary SDS runtime entrypoint, including direct-provider fallback and provider-returned data-plane endpoint handling.
 - Added provider-originated runtime payment control behind sidecar ingress through long-lived provider `PaymentSession` streams, deterministic RAV request thresholds, exact RAV response validation, and low-funds stream stops.

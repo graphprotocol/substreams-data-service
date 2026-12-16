@@ -47,6 +47,7 @@ func TestPaymentFlowBasic_EndSessionRemainsDeprecatedForManagedSessions(t *testi
 
 	// Create consumer sidecar
 	consumerConfig := &consumersidecar.Config{
+		Network:         "mainnet",
 		ListenAddr:      ":19002",
 		SignerKey:       setup.SignerKey,
 		Domain:          domain,
@@ -134,6 +135,7 @@ func TestInit_CreatesFreshSessionWithoutResumeSemantics(t *testing.T) {
 	domain := env.Domain()
 
 	consumerSidecar := consumersidecar.New(&consumersidecar.Config{
+		Network:         "mainnet",
 		ListenAddr:      ":19008",
 		SignerKey:       setup.SignerKey,
 		Domain:          domain,

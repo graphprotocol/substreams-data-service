@@ -77,6 +77,7 @@ func (s *Sidecar) bootstrapManagedSession(
 	gatewayResp, err := gatewayClient.StartSession(ctx, connect.NewRequest(&providerv1.StartSessionRequest{
 		EscrowAccount: escrowAccount,
 		InitialRav:    sidecarlib.HorizonSignedRAVToProto(initialRAV),
+		Network:       providerSelection.Network,
 	}))
 	if err != nil {
 		return nil, connect.NewError(connect.CodeUnavailable, err)

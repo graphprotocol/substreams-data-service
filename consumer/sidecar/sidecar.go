@@ -45,6 +45,7 @@ type Sidecar struct {
 	domain    *horizon.Domain
 
 	oracleEndpoint string
+	network        string
 
 	ingressConfig *IngressConfig
 
@@ -57,6 +58,7 @@ type Config struct {
 	SignerKey                      *eth.PrivateKey
 	Domain                         *horizon.Domain
 	OracleEndpoint                 string
+	Network                        string
 	IngressConfig                  *IngressConfig
 	PaymentSessionRoundtripTimeout time.Duration
 	TransportConfig                sidecar.ServerTransportConfig
@@ -77,6 +79,7 @@ func New(config *Config, logger *zap.Logger) *Sidecar {
 		signerKey:                      config.SignerKey,
 		domain:                         config.Domain,
 		oracleEndpoint:                 config.OracleEndpoint,
+		network:                        config.Network,
 		ingressConfig:                  config.IngressConfig,
 		paymentSessionRoundtripTimeout: paymentSessionRoundtripTimeout,
 		transportConfig:                config.TransportConfig,
