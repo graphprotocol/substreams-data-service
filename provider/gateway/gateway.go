@@ -42,6 +42,8 @@ type Gateway struct {
 
 	// Service provider identity
 	serviceProvider eth.Address
+	// Normalized network this provider serves
+	network string
 
 	// Domain for signature verification
 	domain *horizon.Domain
@@ -80,6 +82,7 @@ type Config struct {
 	PricingConfig       *sidecar.PricingConfig
 	RAVRequestThreshold sds.GRT
 	DataPlaneEndpoint   string
+	Network             string
 	TransportConfig     sidecar.ServerTransportConfig
 	OperatorAuthConfig  operatorauth.Config
 
@@ -99,6 +102,14 @@ func New(config *Config, logger *zap.Logger) (*Gateway, error) {
 	}
 	if config.Repository == nil {
 		return nil, fmt.Errorf("gateway repository must be provided explicitly")
+	}
+
+	network, err := sidecar.NormalizeNetwork(config.Network)
+	if err != nil {
+		return nil, fmt.Errorf("invalid gateway network: %w", err)
+	}
+	if network == "" {
+		return nil, fmt.Errorf("gateway network must be provided")
 	}
 
 	var escrowQuerier *sidecar.EscrowQuerier
@@ -125,6 +136,7 @@ func New(config *Config, logger *zap.Logger) (*Gateway, error) {
 		listenAddr:          config.ListenAddr,
 		logger:              logger,
 		serviceProvider:     config.ServiceProvider,
+		network:             network,
 		domain:              config.Domain,
 		collectorAddr:       config.CollectorAddr,
 		escrowAddr:          config.EscrowAddr,
@@ -158,6 +170,10 @@ func (s *Gateway) GetEscrowBalance(ctx context.Context, payer eth.Address) (*big
 		return nil, nil // No RPC configured
 	}
 	return s.escrowQuerier.GetBalance(ctx, payer, s.collectorAddr, s.serviceProvider)
+}
+
+func (s *Gateway) Network() string {
+	return s.network
 }
 
 func (s *Gateway) SessionCount() int {

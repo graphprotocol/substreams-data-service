@@ -60,6 +60,7 @@ func TestPaymentFlowBasic_EndSessionRemainsDeprecatedForManagedSessions(t *testi
 
 	// Create provider gateway
 	providerConfig := &providergateway.Config{
+		Network:             "mainnet",
 		ListenAddr:          ":19001",
 		ServiceProvider:     env.ServiceProvider.Address,
 		Domain:              domain,
@@ -146,6 +147,7 @@ func TestInit_CreatesFreshSessionWithoutResumeSemantics(t *testing.T) {
 	time.Sleep(100 * time.Millisecond) // Wait for server to start
 
 	providerGateway, err := providergateway.New(&providergateway.Config{
+		Network:           "mainnet",
 		ListenAddr:        ":19009",
 		ServiceProvider:   env.ServiceProvider.Address,
 		Domain:            domain,
@@ -250,6 +252,7 @@ func TestInit_UsesOracleDiscoveryWhenDirectProviderOverrideAbsent(t *testing.T) 
 	require.NoError(t, err)
 
 	providerGateway, err := providergateway.New(&providergateway.Config{
+		Network:           "mainnet",
 		ListenAddr:        ":19031",
 		ServiceProvider:   env.ServiceProvider.Address,
 		Domain:            env.Domain(),
@@ -327,6 +330,7 @@ func TestInit_RejectsProviderPricingAboveOracleCeiling(t *testing.T) {
 	require.NoError(t, err)
 
 	providerGateway, err := providergateway.New(&providergateway.Config{
+		Network:           "mainnet",
 		ListenAddr:        ":19034",
 		ServiceProvider:   env.ServiceProvider.Address,
 		Domain:            env.Domain(),
@@ -406,4 +410,59 @@ func startOracleForTest(t *testing.T, listenAddr string, configYAML string) func
 	return func() {
 		oracleServer.Shutdown(nil)
 	}
+}
+
+func TestStartSession_RejectsMismatchedNetwork(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+
+	ctx := context.Background()
+
+	env := devenv.Get()
+	require.NotNil(t, env, "devenv not started")
+
+	setup, err := env.SetupTestWithSigner(nil)
+	require.NoError(t, err)
+
+	providerGateway, err := providergateway.New(&providergateway.Config{
+		Network:           "mainnet",
+		ListenAddr:        ":19040",
+		ServiceProvider:   env.ServiceProvider.Address,
+		Domain:            env.Domain(),
+		CollectorAddr:     env.Collector.Address,
+		EscrowAddr:        env.Escrow.Address,
+		RPCEndpoint:       env.RPCURL,
+		DataPlaneEndpoint: "substreams.provider.example:443",
+		Repository:        repository.NewInMemoryRepository(),
+		TransportConfig:   sidecar.ServerTransportConfig{Plaintext: true},
+	}, zlog.Named("provider"))
+	require.NoError(t, err)
+	go providerGateway.Run()
+	defer providerGateway.Shutdown(nil)
+
+	consumerSidecar := consumersidecar.New(&consumersidecar.Config{
+		ListenAddr:      ":19041",
+		SignerKey:       setup.SignerKey,
+		Domain:          env.Domain(),
+		TransportConfig: sidecar.ServerTransportConfig{Plaintext: true},
+	}, zlog.Named("consumer"))
+	go consumerSidecar.Run()
+	defer consumerSidecar.Shutdown(nil)
+	time.Sleep(100 * time.Millisecond) // Wait for servers to start
+
+	consumerClient := consumerv1connect.NewConsumerSidecarServiceClient(http.DefaultClient, "http://localhost:19041")
+
+	_, err = consumerClient.Init(ctx, connect.NewRequest(&consumerv1.InitRequest{
+		EscrowAccount: &commonv1.EscrowAccount{
+			Payer:       commonv1.AddressFromEth(env.Payer.Address),
+			Receiver:    commonv1.AddressFromEth(env.ServiceProvider.Address),
+			DataService: commonv1.AddressFromEth(env.DataService.Address),
+		},
+		ProviderControlPlaneEndpoint: "http://localhost:19040",
+		SubstreamsPackage:            &pbsubstreams.Package{Network: "base"},
+	}))
+	require.Error(t, err)
+	require.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err))
+	require.Contains(t, err.Error(), "provider serves network")
 }

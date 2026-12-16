@@ -29,7 +29,8 @@ sds provider gateway \
   --collector-address "0x..." \
   --escrow-address "0x..." \
   --rpc-endpoint "http://localhost:8545" \
-  --data-plane-endpoint "https://localhost:10016?insecure=true"
+  --data-plane-endpoint "https://localhost:10016?insecure=true" \
+  --network "mainnet"
 ```
 
 ### PostgreSQL Repository
@@ -71,7 +72,8 @@ sds provider gateway \
   --collector-address "0x..." \
   --escrow-address "0x..." \
   --rpc-endpoint "http://localhost:8545" \
-  --data-plane-endpoint "https://localhost:10016?insecure=true"
+  --data-plane-endpoint "https://localhost:10016?insecure=true" \
+  --network "mainnet"
 ```
 
 **Production Example with SSL:**
@@ -84,7 +86,8 @@ sds provider gateway \
   --collector-address "0x..." \
   --escrow-address "0x..." \
   --rpc-endpoint "https://mainnet.infura.io/v3/YOUR-KEY" \
-  --data-plane-endpoint "https://tier1.example.com:10016"
+  --data-plane-endpoint "https://tier1.example.com:10016" \
+  --network "<network>"
 ```
 
 When the payment gateway uses TLS and no plugin-specific transport flags are supplied, the private Plugin Gateway uses the same TLS certificate/key configuration. If a local/dev stack uses `--plaintext`, plugin-gateway plaintext must also be explicit with `--plugin-plaintext`; otherwise provide `--plugin-tls-cert-file` and `--plugin-tls-key-file`.
@@ -197,7 +200,8 @@ sds provider gateway \
   --collector-address "0xabcdefabcdefabcdefabcdefabcdefabcdefabcd" \
   --escrow-address "0x1111111111111111111111111111111111111111" \
   --rpc-endpoint "http://localhost:8545" \
-  --data-plane-endpoint "https://localhost:10016?insecure=true"
+  --data-plane-endpoint "https://localhost:10016?insecure=true" \
+  --network "mainnet"
 ```
 
 For local reflex development, the provider gateway listens on `localhost:9010` for authenticated operator APIs. The reflex files set explicit local-only fallback token values for the provider process:

@@ -59,6 +59,7 @@ func TestConsumerIngress_UsesOracleSelectedProviderReceiver(t *testing.T) {
 
 	repo := repository.NewInMemoryRepository()
 	providerGateway, err := providergateway.New(&providergateway.Config{
+		Network:             "mainnet",
 		ListenAddr:          providerAddr,
 		ServiceProvider:     env.ServiceProvider.Address,
 		Domain:              env.Domain(),
@@ -173,6 +174,7 @@ func TestConsumerIngress_StopsStreamOnLowFunds(t *testing.T) {
 
 	repo := repository.NewInMemoryRepository()
 	providerGateway, err := providergateway.New(&providergateway.Config{
+		Network:             "mainnet",
 		ListenAddr:          providerAddr,
 		ServiceProvider:     serviceProvider.Address,
 		Domain:              env.Domain(),
@@ -294,6 +296,7 @@ func TestConsumerIngress_CreatesFreshSessionAfterInterruptedStream(t *testing.T)
 	defer shutdownUpstream()
 
 	providerGateway, err := providergateway.New(&providergateway.Config{
+		Network:             "mainnet",
 		ListenAddr:          providerAddr,
 		ServiceProvider:     env.ServiceProvider.Address,
 		Domain:              env.Domain(),
@@ -405,6 +408,7 @@ func TestConsumerIngress_FiniteEOFReturnsPromptlyWithoutControlStop(t *testing.T
 
 	repo := repository.NewInMemoryRepository()
 	providerGateway, err := providergateway.New(&providergateway.Config{
+		Network:             "mainnet",
 		ListenAddr:          providerAddr,
 		ServiceProvider:     env.ServiceProvider.Address,
 		Domain:              env.Domain(),
@@ -501,6 +505,7 @@ func TestConsumerIngress_ResolvesAmbiguousEOFWithDelayedProviderStop(t *testing.
 
 	repo := repository.NewInMemoryRepository()
 	providerGateway, err := providergateway.New(&providergateway.Config{
+		Network:             "mainnet",
 		ListenAddr:          providerAddr,
 		ServiceProvider:     serviceProvider.Address,
 		Domain:              env.Domain(),
@@ -598,6 +603,7 @@ func TestConsumerIngress_ResolvesAmbiguousEOFFromProviderSessionStatus(t *testin
 
 	repo := repository.NewInMemoryRepository()
 	providerGateway, err := providergateway.New(&providergateway.Config{
+		Network:             "mainnet",
 		ListenAddr:          providerAddr,
 		ServiceProvider:     env.ServiceProvider.Address,
 		Domain:              env.Domain(),

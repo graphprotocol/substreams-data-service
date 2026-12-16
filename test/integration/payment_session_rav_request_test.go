@@ -43,6 +43,7 @@ func TestPaymentSession_ProviderRequestsRAVOnUsage(t *testing.T) {
 	}
 
 	providerConfig := &providergateway.Config{
+		Network:             "mainnet",
 		ListenAddr:          ":19007",
 		ServiceProvider:     env.ServiceProvider.Address,
 		Domain:              domain,
@@ -73,6 +74,7 @@ func TestPaymentSession_ProviderRequestsRAVOnUsage(t *testing.T) {
 	require.NoError(t, err)
 
 	startResp, err := gatewayClient.StartSession(ctx, connect.NewRequest(&providerv1.StartSessionRequest{
+		Network: "mainnet",
 		EscrowAccount: &commonv1.EscrowAccount{
 			Payer:       commonv1.AddressFromEth(env.Payer.Address),
 			Receiver:    commonv1.AddressFromEth(env.ServiceProvider.Address),
@@ -144,6 +146,7 @@ func TestPaymentSession_AcceptsExactSnapshotAfterAdditionalMetering(t *testing.T
 
 	repo := repository.NewInMemoryRepository()
 	providerGateway, gatewayClient, shutdown := startPaymentGatewayForTest(t, ":19025", &providergateway.Config{
+		Network:             "mainnet",
 		ListenAddr:          ":19025",
 		ServiceProvider:     env.ServiceProvider.Address,
 		Domain:              env.Domain(),
@@ -223,6 +226,7 @@ func TestPaymentSession_RejectsRAVThatOverpaysInFlightRequest(t *testing.T) {
 
 	repo := repository.NewInMemoryRepository()
 	providerGateway, gatewayClient, shutdown := startPaymentGatewayForTest(t, ":19026", &providergateway.Config{
+		Network:             "mainnet",
 		ListenAddr:          ":19026",
 		ServiceProvider:     env.ServiceProvider.Address,
 		Domain:              env.Domain(),
@@ -282,6 +286,7 @@ func TestSubmitRAV_IsRejectedWhileRuntimeRAVRequestIsInFlight(t *testing.T) {
 
 	repo := repository.NewInMemoryRepository()
 	providerGateway, gatewayClient, shutdown := startPaymentGatewayForTest(t, ":19027", &providergateway.Config{
+		Network:             "mainnet",
 		ListenAddr:          ":19027",
 		ServiceProvider:     env.ServiceProvider.Address,
 		Domain:              env.Domain(),

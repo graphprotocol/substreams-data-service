@@ -21,6 +21,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 
+- Made provider gateway `--network` required and made `StartSession` reject empty or mismatched networks (normalized Graph networks registry names, aliases accepted). Breaking: operators must add `--network` to `sds provider gateway`; direct-mode consumers whose packages carry no network need the sidecar `network` setting; an older consumer sidecar that does not send a network is rejected by an updated provider.
 - Made TLS the default non-dev runtime posture for oracle, sidecar, provider payment gateway, and provider plugin gateway surfaces. Plaintext now requires explicit local/dev flags, including explicit `--plugin-plaintext`.
 - Replaced wrapper-era runtime orchestration with sidecar-ingress runtime flow. SDS-specific discovery, session bootstrap, payment metadata, metering-driven control, and provider coordination now happen behind the Substreams-compatible sidecar endpoint.
 - Defined local-stack MVP acceptance as the source of truth for acceptance scenarios, with dummy-blockchain used as a controlled Substreams-compatible data plane.

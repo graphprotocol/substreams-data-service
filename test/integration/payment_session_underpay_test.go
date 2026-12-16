@@ -43,6 +43,7 @@ func TestPaymentSession_RejectsUnderpayingRAV(t *testing.T) {
 
 	repo := repository.NewInMemoryRepository()
 	providerGateway, gatewayClient, shutdown := startPaymentGatewayForTest(t, ":19014", &providergateway.Config{
+		Network:             "mainnet",
 		ListenAddr:          ":19014",
 		ServiceProvider:     env.ServiceProvider.Address,
 		Domain:              domain,
@@ -70,6 +71,7 @@ func TestPaymentSession_RejectsUnderpayingRAV(t *testing.T) {
 	require.NoError(t, err)
 
 	startResp, err := gatewayClient.StartSession(ctx, connect.NewRequest(&providerv1.StartSessionRequest{
+		Network: "mainnet",
 		EscrowAccount: &commonv1.EscrowAccount{
 			Payer:       commonv1.AddressFromEth(env.Payer.Address),
 			Receiver:    commonv1.AddressFromEth(env.ServiceProvider.Address),

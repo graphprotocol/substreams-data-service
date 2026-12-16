@@ -29,6 +29,7 @@ func TestStartSession_AllowsConcurrentSessionsForSamePayer(t *testing.T) {
 		Domain:            horizon.NewDomain(1337, collector),
 		CollectorAddr:     collector,
 		DataPlaneEndpoint: "https://data-plane.example",
+		Network:           "mainnet",
 		Repository:        repo,
 		TransportConfig:   sidecar.ServerTransportConfig{Plaintext: true},
 	}, zap.NewNop())
@@ -36,6 +37,7 @@ func TestStartSession_AllowsConcurrentSessionsForSamePayer(t *testing.T) {
 
 	start := func() *connect.Response[providerv1.StartSessionResponse] {
 		resp, err := gateway.StartSession(ctx, connect.NewRequest(&providerv1.StartSessionRequest{
+			Network: "mainnet",
 			EscrowAccount: &commonv1.EscrowAccount{
 				Payer:       commonv1.AddressFromEth(payer),
 				Receiver:    commonv1.AddressFromEth(serviceProvider),

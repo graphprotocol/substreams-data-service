@@ -435,6 +435,7 @@ func startFirecoreProviderStack(
 	domain := horizon.NewDomain(chainID, collectorAddr)
 
 	payment, err := paymentgateway.New(&paymentgateway.Config{
+		Network:             "mainnet",
 		ListenAddr:          paymentListenAddr,
 		ServiceProvider:     serviceProviderAddr,
 		Domain:              domain,

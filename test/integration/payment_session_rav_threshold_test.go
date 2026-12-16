@@ -32,6 +32,7 @@ func TestPaymentSession_BelowThresholdContinuesWithoutRAVRequest(t *testing.T) {
 
 	repo := repository.NewInMemoryRepository()
 	providerGateway, gatewayClient, shutdown := startPaymentGatewayForTest(t, ":19020", &providergateway.Config{
+		Network:             "mainnet",
 		ListenAddr:          ":19020",
 		ServiceProvider:     env.ServiceProvider.Address,
 		Domain:              env.Domain(),
@@ -81,6 +82,7 @@ func TestPaymentSession_AboveThresholdRequestsRAV(t *testing.T) {
 
 	repo := repository.NewInMemoryRepository()
 	providerGateway, gatewayClient, shutdown := startPaymentGatewayForTest(t, ":19021", &providergateway.Config{
+		Network:             "mainnet",
 		ListenAddr:          ":19021",
 		ServiceProvider:     env.ServiceProvider.Address,
 		Domain:              env.Domain(),
@@ -123,6 +125,7 @@ func TestPaymentSession_AcceptedRAVResetsThresholdWindow(t *testing.T) {
 
 	repo := repository.NewInMemoryRepository()
 	providerGateway, gatewayClient, shutdown := startPaymentGatewayForTest(t, ":19022", &providergateway.Config{
+		Network:             "mainnet",
 		ListenAddr:          ":19022",
 		ServiceProvider:     env.ServiceProvider.Address,
 		Domain:              env.Domain(),

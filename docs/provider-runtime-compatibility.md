@@ -37,6 +37,7 @@ In practice, this means:
 - compatibility should be treated as an explicit release/deployment concern, not something inferred from "starts successfully"
 - the additive `MVP-040` changes to `provider.v1.GetSessionStatusResponse` (`end_reason`, `payment_control_pending`) are payment control-plane only and backward-compatible for external `firecore` / Substreams runtime tuples because they do not modify the auth/session/usage plugin surfaces
 - the provider operator API and CLI work from `MVP-009`, `MVP-019`, `MVP-020`, and `MVP-032` is also backward-compatible for external `firecore` / Substreams runtime tuples because it adds a separate authenticated operator listener/client path and does not change the auth/session/usage plugin surfaces
+- provider `--network` enforcement on `StartSession` requires consumer and provider sidecars to be upgraded together (an older consumer sidecar sends no network and is rejected); it is backward-compatible for external `firecore` / Substreams runtime tuples because it changes no auth/session/usage plugin surface and no firecore contract
 
 ## Supported MVP Deployment Shape
 

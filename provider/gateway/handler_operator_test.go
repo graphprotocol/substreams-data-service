@@ -151,6 +151,7 @@ func newOperatorServiceFixture(t *testing.T) (repository.GlobalRepository, provi
 	require.NoError(t, repo.SessionUpdateRAVAndBaseline(ctx, session.ID, rav, 5, 10, 1, big.NewInt(500)))
 
 	paymentGateway, err := New(&Config{
+		Network:    "mainnet",
 		ListenAddr: ":0",
 		OperatorAuthConfig: operatorauth.Config{
 			ReadBearerToken:  "read-token",

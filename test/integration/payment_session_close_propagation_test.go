@@ -38,6 +38,7 @@ func TestSessionClose_ConsumerEndSession_IsDeprecatedForProviderManagedSessions(
 	domain := env.Domain()
 
 	providerGateway, err := providergateway.New(&providergateway.Config{
+		Network:           "mainnet",
 		ListenAddr:        ":19028",
 		ServiceProvider:   env.ServiceProvider.Address,
 		Domain:            domain,
