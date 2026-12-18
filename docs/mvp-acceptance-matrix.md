@@ -78,7 +78,7 @@ The ingress interruption test validates this at the user-facing sidecar boundary
 
 ### `C` Low Funds During Streaming
 
-Acceptance requires provider-side session-local funding logic to stop a live stream when funds become insufficient, while failing open when the provider cannot determine escrow balance.
+Acceptance requires provider-side payer-wide funding logic (all of the payer's sessions and uncollected RAVs with this provider) to stop a live stream when funds become insufficient, while failing open when the provider cannot determine escrow balance.
 
 The local ingress and Firecore tests validate that the stop decision reaches the client-facing path. Payment-session tests cover exact-balance and unknown-balance policy.
 

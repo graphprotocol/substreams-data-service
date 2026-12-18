@@ -228,6 +228,77 @@ func TestPaymentSession_ExactBalanceContinues(t *testing.T) {
 	_ = stream.CloseResponse()
 }
 
+func TestPaymentSession_StopsWhenPayerSessionsExceedEscrow(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+
+	ctx := context.Background()
+	env := devenv.Get()
+	require.NotNil(t, env, "devenv not started")
+
+	config := DefaultTestSetupConfig()
+	config.EscrowAmount = big.NewInt(5)
+	payer := newFundedTestAccount(t, env)
+	serviceProvider := newFundedTestAccount(t, env)
+	setup, err := env.SetupCustomPaymentParticipantsWithSigner(payer, serviceProvider, config)
+	require.NoError(t, err)
+
+	repo := repository.NewInMemoryRepository()
+	providerGateway, gatewayClient, shutdown := startPaymentGatewayForTest(t, ":19037", &providergateway.Config{
+		ListenAddr:          ":19037",
+		ServiceProvider:     serviceProvider.Address,
+		Domain:              env.Domain(),
+		CollectorAddr:       env.Collector.Address,
+		EscrowAddr:          env.Escrow.Address,
+		RPCEndpoint:         env.RPCURL,
+		PricingConfig:       deterministicPricingConfig(),
+		RAVRequestThreshold: sds.NewGRTFromUint64(1),
+		DataPlaneEndpoint:   "substreams.provider.example:443",
+		TransportConfig:     sidecar.ServerTransportConfig{Plaintext: true},
+		Repository:          repo,
+	})
+	defer shutdown()
+	usageService := providerusage.NewUsageService(repo, deterministicRepositoryPricingConfig(), providerGateway)
+
+	firstResp := startGatewaySession(t, ctx, gatewayClient, payer.Address, serviceProvider.Address, env.DataService.Address, setup.SignerKey, env.Domain())
+	firstStream := bindPaymentSession(t, ctx, gatewayClient, firstResp.Msg.SessionId)
+	secondResp := startGatewaySession(t, ctx, gatewayClient, payer.Address, serviceProvider.Address, env.DataService.Address, setup.SignerKey, env.Domain())
+	secondStream := bindPaymentSession(t, ctx, gatewayClient, secondResp.Msg.SessionId)
+
+	// Each session alone (3) fits in the 5 escrow; together (6) they do not.
+	reportMeteredUsage(t, ctx, usageService, payer.Address, serviceProvider.Address, firstResp.Msg.SessionId, 3, 0, 1)
+	resp, err := firstStream.Receive()
+	require.NoError(t, err)
+	require.NotNil(t, resp.GetRavRequest(), "first session alone fits in escrow")
+
+	reportMeteredUsage(t, ctx, usageService, payer.Address, serviceProvider.Address, secondResp.Msg.SessionId, 3, 0, 1)
+	resp, err = secondStream.Receive()
+	require.NoError(t, err)
+	need := resp.GetNeedMoreFunds()
+	require.NotNil(t, need, "expected NeedMoreFunds once the payer's sessions together exceed escrow")
+	require.Equal(t, 0, need.GetTotalOutstanding().ToBigInt().Cmp(big.NewInt(3)), "payer-wide outstanding includes the first session")
+	require.Equal(t, 0, need.GetEscrowBalance().ToBigInt().Cmp(big.NewInt(5)))
+	require.Equal(t, 0, need.GetMinimumNeeded().ToBigInt().Cmp(big.NewInt(1)))
+
+	second, err := repo.SessionGet(ctx, secondResp.Msg.SessionId)
+	require.NoError(t, err)
+	require.Equal(t, repository.SessionStatusTerminated, second.Status)
+	require.Equal(t, commonv1.EndReason_END_REASON_PAYMENT_ISSUE, second.EndReason)
+	require.Equal(t, "insufficient", second.Metadata["funds_status"])
+	require.Equal(t, "3", second.Metadata["funds_current_outstanding_wei"])
+	require.Equal(t, "6", second.Metadata["funds_projected_outstanding_wei"])
+
+	first, err := repo.SessionGet(ctx, firstResp.Msg.SessionId)
+	require.NoError(t, err)
+	require.True(t, first.IsActive())
+
+	require.NoError(t, firstStream.CloseRequest())
+	_ = firstStream.CloseResponse()
+	require.NoError(t, secondStream.CloseRequest())
+	_ = secondStream.CloseResponse()
+}
+
 func TestPaymentSession_FailsOpenWhenEscrowBalanceUnknown(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
@@ -266,8 +337,8 @@ func TestPaymentSession_FailsOpenWhenEscrowBalanceUnknown(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, session.IsActive())
 	require.Equal(t, "unknown", session.Metadata["funds_status"])
-	require.Equal(t, "0", session.Metadata["funds_current_outstanding_wei"])
-	require.Equal(t, "1", session.Metadata["funds_projected_outstanding_wei"])
+	require.NotContains(t, session.Metadata, "funds_current_outstanding_wei")
+	require.NotContains(t, session.Metadata, "funds_projected_outstanding_wei")
 	_, hasBalance := session.Metadata["funds_escrow_balance_wei"]
 	require.False(t, hasBalance)
 	_, hasNeeded := session.Metadata["funds_minimum_needed_wei"]

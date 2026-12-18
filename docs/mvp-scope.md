@@ -33,7 +33,7 @@ The MVP should preserve Substreams-compatible data-plane usage as much as possib
 
 The MVP may intentionally simplify parts of the system where doing so materially reduces implementation complexity without invalidating the architecture. In particular, the MVP may assume:
 
-- session-local funding logic rather than payer-global aggregate exposure control across concurrent streams
+- best-effort payer-wide funding checks (no reservations or locking) rather than strict aggregate exposure control across concurrent streams
 - oracle-authoritative pricing across a curated provider set
 - fresh SDS payment sessions for new requests or reconnects rather than payment-session continuation
 
@@ -131,7 +131,7 @@ MVP network-discovery contract:
   - provider-driven RAV requests are triggered by a cost-based threshold over unbaselined metered usage
   - low-funds conditions can be surfaced during the live stream
   - insufficient funds terminate the current SDS payment session for MVP rather than pausing it
-- For MVP, low-funds decisions are session-local, not payer-global across concurrent streams.
+- Low-funds decisions are payer-wide: the provider compares the escrow balance with everything the payer owes this provider (all of the payer's active sessions and uncollected RAVs, net of what was already collected). The check is eventually consistent, has no reservation or locking, and assumes a single provider instance.
 - If the provider cannot determine live escrow balance, it does not stop the session solely because funding status is unknown.
 - Temporary escrow-RPC failures are not treated as low-funds pause semantics for MVP.
 - If stricter handling is needed later, it should be introduced as a separate infrastructure-failure policy, for example bounded retries before a distinct stop behavior, rather than overloading `NeedMoreFunds`.
@@ -171,7 +171,7 @@ MVP network-discovery contract:
 | Pricing authority | Oracle-authoritative pricing across the curated MVP provider set | Predictable pricing and simpler consumer/provider behavior while providers are manually curated |
 | Billing unit | Streamed bytes | Aligns with provider-authoritative metering path |
 | Runtime control loop | Provider-originated control based on provider-side metering, hidden behind the consumer sidecar ingress | Keeps the provider authoritative for live payment control without requiring wrapper-specific client orchestration |
-| Funding model | Session-local, stop-only low-funds logic | Avoids premature distributed liability accounting for concurrent streams while keeping MVP control behavior simple |
+| Funding model | Payer-wide, stop-only low-funds logic (eventually consistent, no reservations, single provider instance) | Counts all of the payer's sessions and uncollected RAVs with this provider without distributed liability accounting |
 | Funding UX | CLI/operator-driven with only lightweight consumer-side advisory guidance | Keeps MVP simple without pretending the consumer knows provider-side liability |
 | Concurrent streams | Documented limitation, not blocked | Simpler MVP with explicit limitation instead of partial enforcement |
 | Collection execution | CLI signs and submits locally | Keeps settlement key custody outside provider-side runtime |
@@ -198,7 +198,7 @@ If a single payer can run multiple streams from different machines, correct fund
 - clear rules for pending requested RAVs, accepted RAVs, and unaggregated usage
 - restart and reconnect semantics that avoid duplicated or lost liability
 
-That is a materially larger distributed-state problem than the session-local MVP design. The MVP therefore documents concurrent streams as a known limitation and does not attempt to enforce or fully solve them.
+That is a materially larger distributed-state problem than the MVP design. The payer-wide funds check is best-effort: it is eventually consistent, reserves nothing, and covers a single provider instance, so concurrent streams starting at the same moment can still race. The MVP documents this as a known limitation and does not attempt to fully solve it.
 
 ## Component Deliverables
 
@@ -237,7 +237,7 @@ That is a materially larger distributed-state problem than the session-local MVP
 - Drives RAV request/response flow from that authoritative runtime state
 - Handles live low-funds conditions during streaming
 - Emits provider-originated runtime control decisions, including low-funds stop behavior, to the consumer sidecar/runtime path
-- Uses terminal stop behavior rather than pause when session-local funds are insufficient
+- Uses terminal stop behavior rather than pause when payer-wide funds are insufficient
 - Persists accepted RAV and settlement-relevant state durably
 - Exposes authenticated operator/admin surfaces for inspection and settlement data retrieval
 - May rely on separate internal plugin/runtime components behind the public gateway boundary
@@ -333,7 +333,7 @@ Scenario evidence is tracked in [docs/mvp-acceptance-matrix.md](./mvp-acceptance
 ### C. Low Funds During Streaming
 
 - Streaming starts with initially sufficient funds
-- Usage progresses until provider-side session-local funding logic determines funds are too low
+- Usage progresses until provider-side payer-wide funding logic determines funds are too low
 - Provider surfaces the low-funds condition during the live stream and terminates the current SDS payment session
 - The client path receives and reacts to the stop decision correctly
 - If the provider cannot determine escrow balance, it does not stop solely because balance status is unknown
@@ -368,7 +368,7 @@ Scenario evidence is tracked in [docs/mvp-acceptance-matrix.md](./mvp-acceptance
 
 ## Known Limitations for MVP
 
-- Funding-control correctness is session-local, not payer-global across concurrent streams
+- Funding control is payer-wide but best-effort: eventually consistent, no reservations or locking, single provider instance
 - Concurrent streams are not blocked, only documented as a limitation
 - Funding remains an operator/developer workflow rather than end-user wallet UI
 - Collection remains operator-driven rather than automatic

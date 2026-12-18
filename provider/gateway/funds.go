@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"context"
+	"fmt"
 	"math/big"
 
 	commonv1 "github.com/graphprotocol/substreams-data-service/pb/graph/substreams/data_service/common/v1"
@@ -41,19 +42,9 @@ func (a *fundsAssessment) unknown() bool {
 }
 
 func (s *Gateway) assessSessionFunds(ctx context.Context, session *repository.Session) *fundsAssessment {
-	currentOutstanding := big.NewInt(0)
-	if session.CurrentRAV != nil && session.CurrentRAV.Message != nil && session.CurrentRAV.Message.ValueAggregate != nil {
-		currentOutstanding = new(big.Int).Set(session.CurrentRAV.Message.ValueAggregate)
-	}
-
-	_, _, _, deltaCost := session.UsageDeltaSinceBaseline()
-	projectedOutstanding := new(big.Int).Add(new(big.Int).Set(currentOutstanding), deltaCost)
-
 	assessment := &fundsAssessment{
-		status:               fundsStatusUnknown,
-		currentOutstanding:   currentOutstanding,
-		projectedOutstanding: projectedOutstanding,
-		minimumNeeded:        big.NewInt(0),
+		status:        fundsStatusUnknown,
+		minimumNeeded: big.NewInt(0),
 	}
 
 	escrowBalance, err := s.GetEscrowBalance(ctx, session.Payer)
@@ -64,6 +55,18 @@ func (s *Gateway) assessSessionFunds(ctx context.Context, session *repository.Se
 	if escrowBalance == nil {
 		return assessment
 	}
+
+	// The payer-wide sum already includes this session's own RAV; only its usage delta is added here.
+	currentOutstanding, err := s.repo.PayerOutstanding(ctx, session.Payer, session.Receiver, session.DataService, session.ID)
+	if err != nil {
+		assessment.checkErr = fmt.Errorf("querying payer outstanding: %w", err)
+		return assessment
+	}
+
+	_, _, _, deltaCost := session.UsageDeltaSinceBaseline()
+	projectedOutstanding := new(big.Int).Add(currentOutstanding, deltaCost)
+	assessment.currentOutstanding = currentOutstanding
+	assessment.projectedOutstanding = projectedOutstanding
 
 	assessment.escrowBalance = new(big.Int).Set(escrowBalance)
 	if projectedOutstanding.Cmp(escrowBalance) > 0 {
@@ -82,8 +85,13 @@ func applyFundsAssessmentMetadata(session *repository.Session, assessment *funds
 	}
 
 	session.Metadata[fundsStatusKey] = assessment.status
-	session.Metadata[fundsCurrentOutstandingWeiKey] = assessment.currentOutstanding.String()
-	session.Metadata[fundsProjectedOutstandingWeiKey] = assessment.projectedOutstanding.String()
+	if assessment.currentOutstanding != nil {
+		session.Metadata[fundsCurrentOutstandingWeiKey] = assessment.currentOutstanding.String()
+		session.Metadata[fundsProjectedOutstandingWeiKey] = assessment.projectedOutstanding.String()
+	} else {
+		delete(session.Metadata, fundsCurrentOutstandingWeiKey)
+		delete(session.Metadata, fundsProjectedOutstandingWeiKey)
+	}
 
 	if assessment.escrowBalance != nil {
 		session.Metadata[fundsEscrowBalanceWeiKey] = assessment.escrowBalance.String()
