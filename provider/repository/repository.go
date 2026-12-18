@@ -73,6 +73,11 @@ type GlobalRepository interface {
 	CollectionMarkCollected(ctx context.Context, key CollectionKey, expectedValue *big.Int, txHash string, collectedAmount *big.Int, updatedAt time.Time) (*CollectionRecord, error)
 	CollectionMarkFailedRetryable(ctx context.Context, key CollectionKey, expectedValue *big.Int, txHash string, lastError string, updatedAt time.Time) (*CollectionRecord, error)
 
+	// PayerOutstanding returns what the payer owes the provider for the data
+	// service: uncollected RAV value across all sessions plus usage beyond the
+	// last RAV of active sessions, skipping the usage of excludeSessionID.
+	PayerOutstanding(ctx context.Context, payer, serviceProvider, dataService eth.Address, excludeSessionID string) (*big.Int, error)
+
 	// Health/lifecycle
 	Ping(ctx context.Context) error
 	Close() error
@@ -119,8 +124,11 @@ type CollectionRecord struct {
 	LastTxHash      string
 	LastError       string
 	CollectedAmount *big.Int
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
+	// CollectedValueAggregate is the RAV value covered by the last successful
+	// collection; nil if never collected. Survives re-arm by a higher RAV.
+	CollectedValueAggregate *big.Int
+	CreatedAt               time.Time
+	UpdatedAt               time.Time
 }
 
 // CollectionFilter restricts collection lifecycle listings.

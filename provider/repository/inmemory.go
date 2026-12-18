@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"bytes"
 	"context"
 	"encoding/hex"
 	"fmt"
@@ -564,6 +565,7 @@ func (r *InMemoryRepository) collectionNextCollectibleLocked(sessionID string, r
 
 	next := cloneCollectionRecord(record)
 	next.CreatedAt = current.CreatedAt
+	next.CollectedValueAggregate = cloneBigInt(current.CollectedValueAggregate)
 	return cloneCollectionRecord(next), nil
 }
 
@@ -616,6 +618,7 @@ func (r *InMemoryRepository) CollectionMarkCollected(_ context.Context, key Coll
 		record.LastTxHash = txHash
 		record.LastError = ""
 		record.CollectedAmount = cloneBigInt(collectedAmount)
+		record.CollectedValueAggregate = cloneBigInt(expectedValue)
 		record.UpdatedAt = collectionUpdatedAt(updatedAt)
 		return nil
 	})
@@ -632,6 +635,46 @@ func (r *InMemoryRepository) CollectionMarkFailedRetryable(_ context.Context, ke
 		record.UpdatedAt = collectionUpdatedAt(updatedAt)
 		return nil
 	})
+}
+
+func (r *InMemoryRepository) PayerOutstanding(_ context.Context, payer, serviceProvider, dataService eth.Address, excludeSessionID string) (*big.Int, error) {
+	total := new(big.Int)
+	r.records.ForEach(func(_ string, record *CollectionRecord) bool {
+		if record.State == CollectionStateCollected ||
+			!bytes.Equal(record.Key.Payer, payer) ||
+			!bytes.Equal(record.Key.ServiceProvider, serviceProvider) ||
+			!bytes.Equal(record.Key.DataService, dataService) {
+			return true
+		}
+		owed := new(big.Int).Set(record.ValueAggregate)
+		if record.CollectedValueAggregate != nil {
+			owed.Sub(owed, record.CollectedValueAggregate)
+		}
+		if owed.Sign() > 0 {
+			total.Add(total, owed)
+		}
+		return true
+	})
+	r.sessions.ForEach(func(_ string, s *Session) bool {
+		if s.Status != SessionStatusActive || s.ID == excludeSessionID ||
+			!bytes.Equal(s.Payer, payer) ||
+			!bytes.Equal(s.Receiver, serviceProvider) ||
+			!bytes.Equal(s.DataService, dataService) {
+			return true
+		}
+		if s.TotalCost == nil {
+			return true
+		}
+		delta := new(big.Int).Set(s.TotalCost)
+		if s.BaselineCost != nil {
+			delta.Sub(delta, s.BaselineCost)
+		}
+		if delta.Sign() > 0 {
+			total.Add(total, delta)
+		}
+		return true
+	})
+	return total, nil
 }
 
 func (r *InMemoryRepository) updateCollection(key CollectionKey, expectedValue *big.Int, apply func(*CollectionRecord) error) (*CollectionRecord, error) {
@@ -718,6 +761,7 @@ func cloneCollectionRecord(record *CollectionRecord) *CollectionRecord {
 	clone.SignedRAV = cloneSignedRAV(record.SignedRAV)
 	clone.ValueAggregate = cloneBigInt(record.ValueAggregate)
 	clone.CollectedAmount = cloneBigInt(record.CollectedAmount)
+	clone.CollectedValueAggregate = cloneBigInt(record.CollectedValueAggregate)
 	return &clone
 }
 

@@ -77,11 +77,12 @@ type collectionRecordRow struct {
 	RAVMetadata    []byte    `db:"rav_metadata"`
 	RAVSignature   signature `db:"rav_signature"`
 
-	State           string         `db:"state"`
-	AttemptCount    int            `db:"attempt_count"`
-	LastTxHash      sql.NullString `db:"last_tx_hash"`
-	LastError       sql.NullString `db:"last_error"`
-	CollectedAmount grt            `db:"collected_amount"`
+	State                   string         `db:"state"`
+	AttemptCount            int            `db:"attempt_count"`
+	LastTxHash              sql.NullString `db:"last_tx_hash"`
+	LastError               sql.NullString `db:"last_error"`
+	CollectedAmount         grt            `db:"collected_amount"`
+	CollectedValueAggregate grt            `db:"collected_value_aggregate"`
 
 	CreatedAt time.Time `db:"created_at"`
 	UpdatedAt time.Time `db:"updated_at"`
@@ -278,14 +279,15 @@ func (row *collectionRecordRow) toRepository() *repository.CollectionRecord {
 			},
 			Signature: row.RAVSignature.Signature(),
 		},
-		ValueAggregate:  valueAggregate,
-		State:           repository.CollectionState(row.State),
-		AttemptCount:    row.AttemptCount,
-		LastTxHash:      lastTxHash,
-		LastError:       lastError,
-		CollectedAmount: row.CollectedAmount.BigInt(),
-		CreatedAt:       row.CreatedAt,
-		UpdatedAt:       row.UpdatedAt,
+		ValueAggregate:          valueAggregate,
+		State:                   repository.CollectionState(row.State),
+		AttemptCount:            row.AttemptCount,
+		LastTxHash:              lastTxHash,
+		LastError:               lastError,
+		CollectedAmount:         row.CollectedAmount.BigInt(),
+		CollectedValueAggregate: row.CollectedValueAggregate.BigInt(),
+		CreatedAt:               row.CreatedAt,
+		UpdatedAt:               row.UpdatedAt,
 	}
 }
 

@@ -1,0 +1,3 @@
+DROP INDEX idx_sessions_payer_receiver_data_service;
+DROP INDEX idx_collection_records_payer_provider_data_service;
+ALTER TABLE collection_records DROP COLUMN collected_value_aggregate;

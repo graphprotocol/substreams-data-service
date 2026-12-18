@@ -4,6 +4,7 @@ SET
     last_tx_hash = :last_tx_hash,
     last_error = NULL,
     collected_amount = :collected_amount,
+    collected_value_aggregate = :expected_value,
     updated_at = :updated_at
 WHERE session_id = :session_id
   AND collection_id = :collection_id
@@ -27,5 +28,6 @@ RETURNING
     last_tx_hash,
     last_error,
     collected_amount,
+    collected_value_aggregate,
     created_at,
     updated_at

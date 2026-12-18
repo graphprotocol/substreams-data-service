@@ -1120,3 +1120,143 @@ func TestSession_WithoutRAVRoundTrips(t *testing.T) {
 		require.Equal(t, 0, big.NewInt(5).Cmp(got.CurrentRAV.Message.ValueAggregate))
 	})
 }
+
+// --- PayerOutstanding ---
+
+type psqlOutstandingFixture struct {
+	payer, provider, dataService eth.Address
+}
+
+func newPSQLOutstandingFixture() psqlOutstandingFixture {
+	return psqlOutstandingFixture{
+		payer:       eth.MustNewAddress("0x1111111111111111111111111111111111111111"),
+		provider:    eth.MustNewAddress("0x2222222222222222222222222222222222222222"),
+		dataService: eth.MustNewAddress("0x3333333333333333333333333333333333333333"),
+	}
+}
+
+// addSession creates a session with an accepted RAV of ravValue and usageCost
+// of usage beyond the RAV baseline.
+func (f psqlOutstandingFixture) addSession(t *testing.T, repo repository.GlobalRepository, id string, payer, provider, dataService eth.Address, ravValue, usageCost int64) *horizon.SignedRAV {
+	t.Helper()
+	ctx := context.Background()
+
+	session := repository.NewSession(id, payer, provider, dataService, sds.PricingConfig{
+		PricePerBlock: sds.MustNewGRT(1),
+		PricePerByte:  sds.MustNewGRT(1),
+	})
+	require.NoError(t, repo.SessionCreate(ctx, session))
+
+	var rav *horizon.SignedRAV
+	if ravValue > 0 {
+		rav = newPSQLCollectionRAV(payer, provider, dataService, big.NewInt(ravValue))
+		require.NoError(t, repo.SessionUpdateRAVAndBaseline(ctx, id, rav, 0, 0, 0, big.NewInt(0)))
+	}
+	if usageCost > 0 {
+		require.NoError(t, repo.SessionApplyUsage(ctx, id, &repository.UsageEvent{Timestamp: time.Now(), Blocks: 1}, big.NewInt(usageCost)))
+	}
+	return rav
+}
+
+func requirePSQLOutstanding(t *testing.T, repo repository.GlobalRepository, f psqlOutstandingFixture, exclude string, want int64) {
+	t.Helper()
+	got, err := repo.PayerOutstanding(context.Background(), f.payer, f.provider, f.dataService, exclude)
+	require.NoError(t, err)
+	require.NotNil(t, got)
+	assert.Equal(t, 0, big.NewInt(want).Cmp(got), "want %d got %s", want, got)
+}
+
+func TestPayerOutstanding(t *testing.T) {
+	ctx := context.Background()
+	f := newPSQLOutstandingFixture()
+	other := eth.MustNewAddress("0x4444444444444444444444444444444444444444")
+	run := func(name string, fn func(t *testing.T, repo *Database)) {
+		t.Run(name, func(t *testing.T) {
+			withTestDB(t, func(db *Database) { fn(t, db) })
+		})
+	}
+
+	run("no sessions", func(t *testing.T, repo *Database) {
+		requirePSQLOutstanding(t, repo, f, "", 0)
+	})
+
+	run("sums RAVs of active sessions", func(t *testing.T, repo *Database) {
+		f.addSession(t, repo, "a", f.payer, f.provider, f.dataService, 3, 0)
+		f.addSession(t, repo, "b", f.payer, f.provider, f.dataService, 5, 0)
+		requirePSQLOutstanding(t, repo, f, "", 8)
+	})
+
+	run("adds uncovered usage and honors exclude", func(t *testing.T, repo *Database) {
+		f.addSession(t, repo, "a", f.payer, f.provider, f.dataService, 3, 1)
+		requirePSQLOutstanding(t, repo, f, "", 4)
+		requirePSQLOutstanding(t, repo, f, "a", 3)
+	})
+
+	run("exclude skips only usage of that session", func(t *testing.T, repo *Database) {
+		f.addSession(t, repo, "a", f.payer, f.provider, f.dataService, 3, 1)
+		f.addSession(t, repo, "b", f.payer, f.provider, f.dataService, 5, 2)
+		requirePSQLOutstanding(t, repo, f, "a", 10)
+	})
+
+	run("negative usage delta counts as zero", func(t *testing.T, repo *Database) {
+		rav := f.addSession(t, repo, "a", f.payer, f.provider, f.dataService, 3, 0)
+		require.NoError(t, repo.SessionUpdateRAVAndBaseline(ctx, "a", rav, 0, 0, 0, big.NewInt(7)))
+		requirePSQLOutstanding(t, repo, f, "", 3)
+	})
+
+	run("terminated session keeps record but not usage", func(t *testing.T, repo *Database) {
+		f.addSession(t, repo, "a", f.payer, f.provider, f.dataService, 2, 1)
+		now := time.Now()
+		require.NoError(t, repo.SessionUpdateRuntimeState(ctx, "a", repository.SessionStatusTerminated, nil, &now, commonv1.EndReason_END_REASON_CLIENT_DISCONNECT, now))
+		requirePSQLOutstanding(t, repo, f, "", 2)
+	})
+
+	run("collected counts zero then only the re-arm delta", func(t *testing.T, repo *Database) {
+		rav := f.addSession(t, repo, "a", f.payer, f.provider, f.dataService, 3, 0)
+		key := psqlCollectionKeyForRAV("a", rav)
+		_, err := repo.CollectionMarkPending(ctx, key, big.NewInt(3), "0x1", time.Now())
+		require.NoError(t, err)
+		record, err := repo.CollectionMarkCollected(ctx, key, big.NewInt(3), "0x1", big.NewInt(3), time.Now())
+		require.NoError(t, err)
+		require.NotNil(t, record.CollectedValueAggregate)
+		assert.Equal(t, 0, big.NewInt(3).Cmp(record.CollectedValueAggregate))
+		requirePSQLOutstanding(t, repo, f, "", 0)
+
+		rav5 := newPSQLCollectionRAV(f.payer, f.provider, f.dataService, big.NewInt(5))
+		require.NoError(t, repo.SessionUpdateRAVAndBaseline(ctx, "a", rav5, 0, 0, 0, big.NewInt(0)))
+		record, err = repo.CollectionGet(ctx, key)
+		require.NoError(t, err)
+		assert.Equal(t, repository.CollectionStateCollectible, record.State)
+		assert.Nil(t, record.CollectedAmount)
+		require.NotNil(t, record.CollectedValueAggregate)
+		assert.Equal(t, 0, big.NewInt(3).Cmp(record.CollectedValueAggregate))
+		requirePSQLOutstanding(t, repo, f, "", 2)
+	})
+
+	run("never collected record has nil collected value", func(t *testing.T, repo *Database) {
+		rav := f.addSession(t, repo, "a", f.payer, f.provider, f.dataService, 3, 0)
+		record, err := repo.CollectionGet(ctx, psqlCollectionKeyForRAV("a", rav))
+		require.NoError(t, err)
+		assert.Nil(t, record.CollectedValueAggregate)
+	})
+
+	run("pending and failed retryable count full value", func(t *testing.T, repo *Database) {
+		ravA := f.addSession(t, repo, "a", f.payer, f.provider, f.dataService, 3, 0)
+		ravB := f.addSession(t, repo, "b", f.payer, f.provider, f.dataService, 5, 0)
+		_, err := repo.CollectionMarkPending(ctx, psqlCollectionKeyForRAV("a", ravA), big.NewInt(3), "0x1", time.Now())
+		require.NoError(t, err)
+		_, err = repo.CollectionMarkPending(ctx, psqlCollectionKeyForRAV("b", ravB), big.NewInt(5), "0x2", time.Now())
+		require.NoError(t, err)
+		_, err = repo.CollectionMarkFailedRetryable(ctx, psqlCollectionKeyForRAV("b", ravB), big.NewInt(5), "0x2", "boom", time.Now())
+		require.NoError(t, err)
+		requirePSQLOutstanding(t, repo, f, "", 8)
+	})
+
+	run("other payer, provider and data service are not counted", func(t *testing.T, repo *Database) {
+		f.addSession(t, repo, "a", f.payer, f.provider, f.dataService, 3, 1)
+		f.addSession(t, repo, "b", other, f.provider, f.dataService, 5, 1)
+		f.addSession(t, repo, "c", f.payer, other, f.dataService, 5, 1)
+		f.addSession(t, repo, "d", f.payer, f.provider, other, 5, 1)
+		requirePSQLOutstanding(t, repo, f, "", 4)
+	})
+}

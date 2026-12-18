@@ -12,6 +12,7 @@ import (
 	"github.com/graphprotocol/substreams-data-service/horizon"
 	"github.com/graphprotocol/substreams-data-service/provider/repository"
 	"github.com/jmoiron/sqlx"
+	"github.com/streamingfast/eth-go"
 )
 
 func init() {
@@ -21,6 +22,7 @@ func init() {
 		"collection/mark_collected.sql",
 		"collection/mark_failed_retryable.sql",
 		"collection/mark_pending.sql",
+		"collection/payer_outstanding.sql",
 		"collection/upsert_collectible.sql",
 	})
 }
@@ -150,6 +152,23 @@ func (r *Database) CollectionMarkFailedRetryable(ctx context.Context, key reposi
 	params["last_error"] = nullableString(lastError)
 	params["updated_at"] = collectionUpdatedAt(updatedAt)
 	return r.execCollectionTransition(ctx, "collection/mark_failed_retryable.sql", key, expectedValue, params)
+}
+
+type payerOutstandingRow struct {
+	Outstanding grt `db:"outstanding"`
+}
+
+func (r *Database) PayerOutstanding(ctx context.Context, payer, serviceProvider, dataService eth.Address, excludeSessionID string) (*big.Int, error) {
+	row, err := getOne[payerOutstandingRow](ctx, r, "collection/payer_outstanding.sql", map[string]any{
+		"payer":              mustValue(newAddress(payer)),
+		"service_provider":   mustValue(newAddress(serviceProvider)),
+		"data_service":       mustValue(newAddress(dataService)),
+		"exclude_session_id": excludeSessionID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return row.Outstanding.BigInt(), nil
 }
 
 func (r *Database) execCollectionTransition(ctx context.Context, statement string, key repository.CollectionKey, expectedValue *big.Int, params map[string]any) (*repository.CollectionRecord, error) {
