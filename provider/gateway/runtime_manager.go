@@ -103,16 +103,10 @@ func (m *runtimeManager) evaluateMeteredUsage(ctx context.Context, gateway *Gate
 	applyFundsAssessmentMetadata(session, assessment)
 
 	if assessment.unknown() {
-		if assessment.checkErr != nil {
-			gateway.logger.Warn("unable to determine escrow balance during metered runtime evaluation; continuing",
-				zap.String("session_id", sessionID),
-				zap.Error(assessment.checkErr),
-			)
-		} else {
-			gateway.logger.Warn("escrow balance unavailable during metered runtime evaluation; continuing",
-				zap.String("session_id", sessionID),
-			)
-		}
+		gateway.logger.Warn("unable to assess funds during metered runtime evaluation; continuing",
+			zap.String("session_id", sessionID),
+			zap.Error(assessment.checkErr),
+		)
 	}
 
 	if assessment.insufficient() {

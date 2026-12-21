@@ -51,7 +51,7 @@ type Gateway struct {
 	escrowAddr    eth.Address
 
 	// Escrow balance querier
-	escrowQuerier *sidecar.EscrowQuerier
+	escrowQuerier escrowBalanceQuerier
 	// Collector authorization querier
 	collectorQuerier sidecar.CollectorAuthorizer
 
@@ -101,7 +101,7 @@ func New(config *Config, logger *zap.Logger) (*Gateway, error) {
 		return nil, fmt.Errorf("gateway repository must be provided explicitly")
 	}
 
-	var escrowQuerier *sidecar.EscrowQuerier
+	var escrowQuerier escrowBalanceQuerier
 	if config.RPCEndpoint != "" && config.EscrowAddr != nil {
 		escrowQuerier = sidecar.NewEscrowQuerier(config.RPCEndpoint, config.EscrowAddr)
 	}
@@ -150,6 +150,10 @@ func toRepoPricingConfig(pc *sidecar.PricingConfig) repository.PricingConfig {
 		PricePerBlock: pc.PricePerBlock,
 		PricePerByte:  pc.PricePerByte,
 	}
+}
+
+type escrowBalanceQuerier interface {
+	GetBalance(ctx context.Context, payer, collector, receiver eth.Address) (*big.Int, error)
 }
 
 // GetEscrowBalance queries the on-chain escrow balance for a payer

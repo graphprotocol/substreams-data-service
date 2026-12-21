@@ -13,6 +13,7 @@ SELECT
     last_tx_hash,
     last_error,
     collected_amount,
+    collected_value_aggregate,
     created_at,
     updated_at
 FROM collection_records

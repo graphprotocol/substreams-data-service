@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	sds "github.com/graphprotocol/substreams-data-service"
 	"github.com/graphprotocol/substreams-data-service/horizon"
 	commonv1 "github.com/graphprotocol/substreams-data-service/pb/graph/substreams/data_service/common/v1"
 	"github.com/graphprotocol/substreams-data-service/provider/repository"
@@ -788,4 +789,165 @@ func TestInMemory_SessionCreate_RejectsDuplicateAuthRAVDigest(t *testing.T) {
 	// Sessions without a digest never conflict.
 	require.NoError(t, repo.SessionCreate(ctx, newTestSession("s3", "0x1111111111111111111111111111111111111111")))
 	require.NoError(t, repo.SessionCreate(ctx, newTestSession("s4", "0x1111111111111111111111111111111111111111")))
+}
+
+// --- PayerOutstanding ---
+
+type outstandingFixture struct {
+	payer, provider, dataService eth.Address
+}
+
+func newOutstandingFixture() outstandingFixture {
+	return outstandingFixture{
+		payer:       eth.MustNewAddress("0x1111111111111111111111111111111111111111"),
+		provider:    eth.MustNewAddress("0x2222222222222222222222222222222222222222"),
+		dataService: eth.MustNewAddress("0x3333333333333333333333333333333333333333"),
+	}
+}
+
+// addSession creates a session with an accepted RAV of ravValue and usageCost
+// of usage beyond the RAV baseline.
+func (f outstandingFixture) addSession(t *testing.T, repo repository.GlobalRepository, id string, payer, provider, dataService eth.Address, ravValue, usageCost int64) *horizon.SignedRAV {
+	t.Helper()
+	ctx := context.Background()
+
+	session := repository.NewSession(id, payer, provider, dataService, sds.PricingConfig{
+		PricePerBlock: sds.MustNewGRT(1),
+		PricePerByte:  sds.MustNewGRT(1),
+	})
+	require.NoError(t, repo.SessionCreate(ctx, session))
+
+	var rav *horizon.SignedRAV
+	if ravValue > 0 {
+		rav = newTestCollectionRAV(big.NewInt(ravValue))
+		rav.Message.Payer = payer
+		rav.Message.ServiceProvider = provider
+		rav.Message.DataService = dataService
+		require.NoError(t, repo.SessionUpdateRAVAndBaseline(ctx, id, rav, 0, 0, 0, big.NewInt(0)))
+	}
+	if usageCost > 0 {
+		require.NoError(t, repo.SessionApplyUsage(ctx, id, &repository.UsageEvent{Timestamp: time.Now(), Blocks: 1}, big.NewInt(usageCost)))
+	}
+	return rav
+}
+
+func requireOutstanding(t *testing.T, repo repository.GlobalRepository, f outstandingFixture, exclude string, want int64) {
+	t.Helper()
+	got, err := repo.PayerOutstanding(context.Background(), f.payer, f.provider, f.dataService, exclude)
+	require.NoError(t, err)
+	require.NotNil(t, got)
+	assert.Equal(t, 0, big.NewInt(want).Cmp(got), "want %d got %s", want, got)
+}
+
+func TestInMemory_PayerOutstanding(t *testing.T) {
+	ctx := context.Background()
+	f := newOutstandingFixture()
+	other := eth.MustNewAddress("0x4444444444444444444444444444444444444444")
+
+	t.Run("no sessions", func(t *testing.T) {
+		requireOutstanding(t, repository.NewInMemoryRepository(), f, "", 0)
+	})
+
+	t.Run("sums RAVs of active sessions", func(t *testing.T) {
+		repo := repository.NewInMemoryRepository()
+		f.addSession(t, repo, "a", f.payer, f.provider, f.dataService, 3, 0)
+		f.addSession(t, repo, "b", f.payer, f.provider, f.dataService, 5, 0)
+		requireOutstanding(t, repo, f, "", 8)
+	})
+
+	t.Run("adds uncovered usage and honors exclude", func(t *testing.T) {
+		repo := repository.NewInMemoryRepository()
+		f.addSession(t, repo, "a", f.payer, f.provider, f.dataService, 3, 1)
+		requireOutstanding(t, repo, f, "", 4)
+		requireOutstanding(t, repo, f, "a", 3)
+	})
+
+	t.Run("exclude skips only usage of that session", func(t *testing.T) {
+		repo := repository.NewInMemoryRepository()
+		f.addSession(t, repo, "a", f.payer, f.provider, f.dataService, 3, 1)
+		f.addSession(t, repo, "b", f.payer, f.provider, f.dataService, 5, 2)
+		requireOutstanding(t, repo, f, "a", 10)
+	})
+
+	t.Run("negative usage delta counts as zero", func(t *testing.T) {
+		repo := repository.NewInMemoryRepository()
+		rav := f.addSession(t, repo, "a", f.payer, f.provider, f.dataService, 3, 0)
+		require.NoError(t, repo.SessionUpdateRAVAndBaseline(ctx, "a", rav, 0, 0, 0, big.NewInt(7)))
+		requireOutstanding(t, repo, f, "", 3)
+	})
+
+	t.Run("terminated session keeps record but not usage", func(t *testing.T) {
+		repo := repository.NewInMemoryRepository()
+		f.addSession(t, repo, "a", f.payer, f.provider, f.dataService, 2, 1)
+		now := time.Now()
+		require.NoError(t, repo.SessionUpdateRuntimeState(ctx, "a", repository.SessionStatusTerminated, nil, &now, commonv1.EndReason_END_REASON_CLIENT_DISCONNECT, now))
+		requireOutstanding(t, repo, f, "", 2)
+	})
+
+	t.Run("collected counts zero then only the re-arm delta", func(t *testing.T) {
+		repo := repository.NewInMemoryRepository()
+		rav := f.addSession(t, repo, "a", f.payer, f.provider, f.dataService, 3, 0)
+		key := collectionKeyForRAV("a", rav)
+		_, err := repo.CollectionMarkPending(ctx, key, big.NewInt(3), "0x1", time.Now())
+		require.NoError(t, err)
+		record, err := repo.CollectionMarkCollected(ctx, key, big.NewInt(3), "0x1", big.NewInt(3), time.Now())
+		require.NoError(t, err)
+		require.NotNil(t, record.CollectedValueAggregate)
+		assert.Equal(t, 0, big.NewInt(3).Cmp(record.CollectedValueAggregate))
+		requireOutstanding(t, repo, f, "", 0)
+
+		rav5 := newTestCollectionRAV(big.NewInt(5))
+		require.NoError(t, repo.SessionUpdateRAVAndBaseline(ctx, "a", rav5, 0, 0, 0, big.NewInt(0)))
+		record, err = repo.CollectionGet(ctx, key)
+		require.NoError(t, err)
+		assert.Equal(t, repository.CollectionStateCollectible, record.State)
+		assert.Nil(t, record.CollectedAmount)
+		require.NotNil(t, record.CollectedValueAggregate)
+		assert.Equal(t, 0, big.NewInt(3).Cmp(record.CollectedValueAggregate))
+		requireOutstanding(t, repo, f, "", 2)
+	})
+
+	t.Run("zero collection ID records are not counted", func(t *testing.T) {
+		repo := repository.NewInMemoryRepository()
+		f.addSession(t, repo, "a", f.payer, f.provider, f.dataService, 2, 0)
+		require.NoError(t, repo.SessionCreate(ctx, repository.NewSession("legacy", f.payer, f.provider, f.dataService, sds.PricingConfig{
+			PricePerBlock: sds.MustNewGRT(1),
+			PricePerByte:  sds.MustNewGRT(1),
+		})))
+		legacy := newTestCollectionRAV(big.NewInt(4))
+		legacy.Message.Payer, legacy.Message.ServiceProvider, legacy.Message.DataService = f.payer, f.provider, f.dataService
+		legacy.Message.CollectionID = horizon.CollectionID{}
+		require.NoError(t, repo.SessionUpdateRAVAndBaseline(ctx, "legacy", legacy, 0, 0, 0, big.NewInt(0)))
+		requireOutstanding(t, repo, f, "", 2)
+	})
+
+	t.Run("never collected record has nil collected value", func(t *testing.T) {
+		repo := repository.NewInMemoryRepository()
+		rav := f.addSession(t, repo, "a", f.payer, f.provider, f.dataService, 3, 0)
+		record, err := repo.CollectionGet(ctx, collectionKeyForRAV("a", rav))
+		require.NoError(t, err)
+		assert.Nil(t, record.CollectedValueAggregate)
+	})
+
+	t.Run("pending and failed retryable count full value", func(t *testing.T) {
+		repo := repository.NewInMemoryRepository()
+		ravA := f.addSession(t, repo, "a", f.payer, f.provider, f.dataService, 3, 0)
+		ravB := f.addSession(t, repo, "b", f.payer, f.provider, f.dataService, 5, 0)
+		_, err := repo.CollectionMarkPending(ctx, collectionKeyForRAV("a", ravA), big.NewInt(3), "0x1", time.Now())
+		require.NoError(t, err)
+		_, err = repo.CollectionMarkPending(ctx, collectionKeyForRAV("b", ravB), big.NewInt(5), "0x2", time.Now())
+		require.NoError(t, err)
+		_, err = repo.CollectionMarkFailedRetryable(ctx, collectionKeyForRAV("b", ravB), big.NewInt(5), "0x2", "boom", time.Now())
+		require.NoError(t, err)
+		requireOutstanding(t, repo, f, "", 8)
+	})
+
+	t.Run("other payer, provider and data service are not counted", func(t *testing.T) {
+		repo := repository.NewInMemoryRepository()
+		f.addSession(t, repo, "a", f.payer, f.provider, f.dataService, 3, 1)
+		f.addSession(t, repo, "b", other, f.provider, f.dataService, 5, 1)
+		f.addSession(t, repo, "c", f.payer, other, f.dataService, 5, 1)
+		f.addSession(t, repo, "d", f.payer, f.provider, other, 5, 1)
+		requireOutstanding(t, repo, f, "", 4)
+	})
 }
