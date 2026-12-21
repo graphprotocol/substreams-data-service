@@ -250,6 +250,11 @@ func (s *Gateway) handleRAVSubmission(
 			return nil
 		}
 
+		if signedRAV.Message.CollectionID != horizon.CollectionIDFromSessionID(session.ID) {
+			resp = stopPaymentSessionResponse("RAV collection ID does not match session")
+			return nil
+		}
+
 		isAuthorized, err := s.isSignerAuthorized(ctx, session.Payer, signerAddr)
 		if err != nil {
 			s.logger.Warn("authorization check failed", zap.Error(err))

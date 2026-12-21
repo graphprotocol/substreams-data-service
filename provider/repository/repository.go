@@ -29,6 +29,10 @@ var ErrCollectionConflict = errors.New("collection record conflict")
 // would move a record through an unsupported state transition.
 var ErrInvalidCollectionTransition = errors.New("invalid collection state transition")
 
+// ErrAuthDigestConflict is returned by SessionCreate when another session already
+// holds the same AuthRAVDigest, i.e. the same initial RAV was reused.
+var ErrAuthDigestConflict = errors.New("auth RAV digest already used by another session")
+
 // GlobalRepository provides global state storage for live session/client tracking.
 // All methods are namespaced by domain (Session*, Client*, Quota*, etc.)
 // All implementations must be safe for concurrent use and return independent
@@ -146,6 +150,11 @@ type Session struct {
 
 	// Current RAV state
 	CurrentRAV *horizon.SignedRAV
+
+	// AuthRAVDigest is the EIP-712 digest of the RAV0 accepted at StartSession.
+	// The data plane requires the x-sds-rav header to hash to this value.
+	// Empty for legacy sessions created before migration 000002.
+	AuthRAVDigest eth.Hash
 
 	// Usage tracking
 	BlocksProcessed  uint64
