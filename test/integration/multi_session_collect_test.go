@@ -205,8 +205,7 @@ func TestMultipleSessions_RAVsCollectedPerSession(t *testing.T) {
 		require.NotNil(t, rav)
 		require.Equal(t, 0, rav.Message.ValueAggregate.Cmp(big.NewInt(blocksBySession[session.ID])))
 
-		want, err := horizon.CollectionIDFromSessionID(session.ID)
-		require.NoError(t, err)
+		want := horizon.CollectionIDFromSessionID(session.ID)
 		require.Equal(t, want, rav.Message.CollectionID)
 		require.NotEqual(t, horizon.CollectionID{}, rav.Message.CollectionID)
 		collectionIDs = append(collectionIDs, rav.Message.CollectionID)

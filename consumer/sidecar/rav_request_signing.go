@@ -71,21 +71,8 @@ func (s *Sidecar) validateProvidedBase(session *sidecarlib.Session, provided *ho
 		return fmt.Errorf("rav_request.current_rav is not signed by this sidecar (signer %s)", signer.Pretty())
 	}
 
-	msg := provided.Message
-	if msg.CollectionID != session.CollectionID() {
-		return fmt.Errorf("rav_request.current_rav collection id does not match the session")
-	}
-	if !sidecarlib.AddressesEqual(msg.Payer, session.Payer) {
-		return fmt.Errorf("rav_request.current_rav payer does not match the session")
-	}
-	if !sidecarlib.AddressesEqual(msg.ServiceProvider, session.Receiver) {
-		return fmt.Errorf("rav_request.current_rav service provider does not match the session")
-	}
-	if !sidecarlib.AddressesEqual(msg.DataService, session.DataService) {
-		return fmt.Errorf("rav_request.current_rav data service does not match the session")
-	}
-	if msg.ValueAggregate.Cmp(record.Message.ValueAggregate) > 0 {
-		return fmt.Errorf("rav_request.current_rav value %s exceeds the last value this sidecar signed (%s)", msg.ValueAggregate, record.Message.ValueAggregate)
+	if provided.Message.ValueAggregate.Cmp(record.Message.ValueAggregate) > 0 {
+		return fmt.Errorf("rav_request.current_rav value %s exceeds the last value this sidecar signed (%s)", provided.Message.ValueAggregate, record.Message.ValueAggregate)
 	}
 
 	return nil

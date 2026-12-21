@@ -308,8 +308,7 @@ func TestHandleRAVSubmission_PostCommitEvaluationFailureDoesNotStopAcceptedRAV(t
 func mustCollectionID(t *testing.T, sessionID string) horizon.CollectionID {
 	t.Helper()
 
-	id, err := horizon.CollectionIDFromSessionID(sessionID)
-	require.NoError(t, err)
+	id := horizon.CollectionIDFromSessionID(sessionID)
 	return id
 }
 

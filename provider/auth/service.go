@@ -324,9 +324,6 @@ func (s *AuthService) validateSession(ctx context.Context, sessionID, organizati
 	}
 
 	// Verify the header RAV is the credential this session was started with
-	if len(sess.AuthRAVDigest) == 0 {
-		return fmt.Errorf("session has no credential RAV")
-	}
 	ravDigest, err := horizon.HashTypedData(s.domain, headerRAV.Message)
 	if err != nil {
 		return fmt.Errorf("hashing RAV: %w", err)

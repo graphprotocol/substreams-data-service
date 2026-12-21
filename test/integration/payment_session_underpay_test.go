@@ -92,8 +92,7 @@ func TestPaymentSession_RejectsUnderpayingRAV(t *testing.T) {
 	require.Nil(t, resp.GetRavRequest().GetCurrentRav())
 	current := big.NewInt(0)
 
-	collectionID, err := horizon.CollectionIDFromSessionID(startResp.Msg.SessionId)
-	require.NoError(t, err)
+	collectionID := horizon.CollectionIDFromSessionID(startResp.Msg.SessionId)
 
 	// Underpay: keep same value even though usage delta is 1 wei.
 	ravUnderpay := &horizon.RAV{

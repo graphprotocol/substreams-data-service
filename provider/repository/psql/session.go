@@ -66,12 +66,7 @@ func (r *Database) SessionCreate(ctx context.Context, session *repository.Sessio
 		"baseline_bytes":    row.BaselineBytes,
 		"baseline_reqs":     row.BaselineReqs,
 		"baseline_cost":     baselineCostVal,
-	}
-	// NULL (not an empty value) when there is no digest, to satisfy the length check.
-	if len(row.AuthRAVDigest) > 0 {
-		params["auth_rav_digest"] = row.AuthRAVDigest
-	} else {
-		params["auth_rav_digest"] = nil
+		"auth_rav_digest":   row.AuthRAVDigest,
 	}
 	var err error
 	if session.CurrentRAV != nil {
@@ -147,6 +142,7 @@ func (r *Database) SessionUpdate(ctx context.Context, session *repository.Sessio
 		"baseline_bytes":    row.BaselineBytes,
 		"baseline_reqs":     row.BaselineReqs,
 		"baseline_cost":     baselineCostVal,
+		"auth_rav_digest":   row.AuthRAVDigest,
 	}
 	if session.CurrentRAV != nil {
 		return r.sessionUpdateWithRAVTx(ctx, session, params)

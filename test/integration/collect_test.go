@@ -141,10 +141,8 @@ func TestCollectRAV_TwoSessionsBothCollected(t *testing.T) {
 	env := SetupEnv(t)
 	setup := SetupTestWithSigner(t, env, nil)
 
-	idA, err := horizon.CollectionIDFromSessionID(session.GenerateID())
-	require.NoError(t, err)
-	idB, err := horizon.CollectionIDFromSessionID(session.GenerateID())
-	require.NoError(t, err)
+	idA := horizon.CollectionIDFromSessionID(session.GenerateID())
+	idB := horizon.CollectionIDFromSessionID(session.GenerateID())
 
 	valueA := big.NewInt(1000000000000000000) // 1 GRT
 	valueB := big.NewInt(500000000000000000)  // 0.5 GRT

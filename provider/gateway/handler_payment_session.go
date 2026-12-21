@@ -250,7 +250,7 @@ func (s *Gateway) handleRAVSubmission(
 			return nil
 		}
 
-		if !ravCollectionIDMatchesSession(signedRAV, session) {
+		if signedRAV.Message.CollectionID != horizon.CollectionIDFromSessionID(session.ID) {
 			resp = stopPaymentSessionResponse("RAV collection ID does not match session")
 			return nil
 		}
@@ -429,9 +429,4 @@ func isTerminalPaymentSessionResponse(resp *providerv1.PaymentSessionResponse) b
 	}
 
 	return ctrl.GetAction() != providerv1.SessionControl_ACTION_CONTINUE
-}
-
-func ravCollectionIDMatchesSession(signedRAV *horizon.SignedRAV, session *repository.Session) bool {
-	want, err := horizon.CollectionIDFromSessionID(session.ID)
-	return err == nil && signedRAV.Message.CollectionID == want
 }

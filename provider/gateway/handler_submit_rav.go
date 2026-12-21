@@ -6,6 +6,7 @@ import (
 	"math/big"
 
 	"connectrpc.com/connect"
+	"github.com/graphprotocol/substreams-data-service/horizon"
 	providerv1 "github.com/graphprotocol/substreams-data-service/pb/graph/substreams/data_service/provider/v1"
 	"github.com/graphprotocol/substreams-data-service/sidecar"
 	"go.uber.org/zap"
@@ -113,7 +114,7 @@ func (s *Gateway) SubmitRAV(
 		}), nil
 	}
 
-	if !ravCollectionIDMatchesSession(signedRAV, session) {
+	if signedRAV.Message.CollectionID != horizon.CollectionIDFromSessionID(session.ID) {
 		return connect.NewResponse(&providerv1.SubmitRAVResponse{
 			Accepted:        false,
 			RejectionReason: "RAV collection ID does not match session",

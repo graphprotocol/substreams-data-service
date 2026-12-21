@@ -123,10 +123,7 @@ func (s *Sidecar) bootstrapManagedSession(
 	}
 	logPricingDeviation(s.logger, providerSelection.OraclePricing, providerPricingConfig)
 
-	collectionID, err := horizon.CollectionIDFromSessionID(sessionID)
-	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("provider returned a session id that cannot be a collection id: %w", err))
-	}
+	collectionID := horizon.CollectionIDFromSessionID(sessionID)
 
 	session, err := s.sessions.CreateWithID(sessionID, input.Payer, providerSelection.Receiver, input.DataService)
 	if err != nil {

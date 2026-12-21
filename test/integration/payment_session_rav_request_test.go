@@ -98,8 +98,7 @@ func TestPaymentSession_ProviderRequestsRAVOnUsage(t *testing.T) {
 
 	nextValue := big.NewInt(1)
 
-	collectionID, err := horizon.CollectionIDFromSessionID(startResp.Msg.SessionId)
-	require.NoError(t, err)
+	collectionID := horizon.CollectionIDFromSessionID(startResp.Msg.SessionId)
 
 	rav1 := &horizon.RAV{
 		CollectionID:    collectionID,
@@ -375,8 +374,7 @@ func signRequestedRAVDelta(
 	}
 	nextValue := new(big.Int).Add(current, delta)
 
-	collectionID, err := horizon.CollectionIDFromSessionID(sessionID)
-	require.NoError(t, err)
+	collectionID := horizon.CollectionIDFromSessionID(sessionID)
 
 	rav := &horizon.RAV{
 		CollectionID:    collectionID,
