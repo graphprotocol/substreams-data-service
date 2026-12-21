@@ -90,8 +90,7 @@ func TestCollectRAVIncremental(t *testing.T) {
 	collected1, receipt1, err := callDataServiceCollectWithReceipt(env, signedRAV1, dataServiceCut)
 	require.NoError(t, err)
 	require.Equal(t, uint64(1000000000000000000), collected1)
-	tokens1, matches1 := queryFeeCollectedFromReceipt(t, env, receipt1)
-	require.Equal(t, 1, matches1)
+	tokens1 := queryFeeCollectedFromReceipt(t, env, receipt1)
 	require.Equal(t, collected1, tokens1.Uint64())
 
 	// Second RAV: 3 GRT total (should collect 2 GRT delta)
@@ -111,8 +110,7 @@ func TestCollectRAVIncremental(t *testing.T) {
 	collected2, receipt2, err := callDataServiceCollectWithReceipt(env, signedRAV2, dataServiceCut)
 	require.NoError(t, err)
 	require.Equal(t, uint64(2000000000000000000), collected2) // Delta: 2 GRT
-	tokens2, matches2 := queryFeeCollectedFromReceipt(t, env, receipt2)
-	require.Equal(t, 1, matches2)
+	tokens2 := queryFeeCollectedFromReceipt(t, env, receipt2)
 	require.Equal(t, collected2, tokens2.Uint64())
 
 	// Verify total tokensCollected is 3 GRT

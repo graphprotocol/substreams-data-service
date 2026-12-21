@@ -37,67 +37,33 @@ func TestQueryFeeCollectedFromLogs_Match(t *testing.T) {
 	tokens, _ := new(big.Int).SetString("2000000000000000000", 10)
 	logs := []*types.Log{servicePaymentCollectedLog(t, ds, testDataService, testProvider, PaymentTypeQueryFee, tokens)}
 
-	got, matches, err := ds.QueryFeeCollectedFromLogs(logs, testDataService, testProvider)
+	got, err := ds.QueryFeeCollectedFromLogs(logs, testDataService, testProvider)
 	require.NoError(t, err)
-	require.Equal(t, 1, matches)
 	require.Equal(t, 0, tokens.Cmp(got))
 }
 
-func TestQueryFeeCollectedFromLogs_IgnoresOtherAddress(t *testing.T) {
+func TestQueryFeeCollectedFromLogs_IgnoresNonMatching(t *testing.T) {
 	ds := MustNewDataService()
-	other := common.HexToAddress("0x4444444444444444444444444444444444444444")
-	logs := []*types.Log{servicePaymentCollectedLog(t, ds, other, testProvider, PaymentTypeQueryFee, big.NewInt(5))}
-
-	got, matches, err := ds.QueryFeeCollectedFromLogs(logs, testDataService, testProvider)
-	require.NoError(t, err)
-	require.Nil(t, got)
-	require.Equal(t, 0, matches)
-}
-
-func TestQueryFeeCollectedFromLogs_IgnoresOtherProvider(t *testing.T) {
-	ds := MustNewDataService()
-	other := common.HexToAddress("0x5555555555555555555555555555555555555555")
-	logs := []*types.Log{servicePaymentCollectedLog(t, ds, testDataService, other, PaymentTypeQueryFee, big.NewInt(5))}
-
-	got, matches, err := ds.QueryFeeCollectedFromLogs(logs, testDataService, testProvider)
-	require.NoError(t, err)
-	require.Nil(t, got)
-	require.Equal(t, 0, matches)
-}
-
-func TestQueryFeeCollectedFromLogs_IgnoresOtherFeeType(t *testing.T) {
-	ds := MustNewDataService()
-	logs := []*types.Log{servicePaymentCollectedLog(t, ds, testDataService, testProvider, 1, big.NewInt(5))}
-
-	got, matches, err := ds.QueryFeeCollectedFromLogs(logs, testDataService, testProvider)
-	require.NoError(t, err)
-	require.Nil(t, got)
-	require.Equal(t, 0, matches)
-}
-
-func TestQueryFeeCollectedFromLogs_IgnoresOtherEvents(t *testing.T) {
-	ds := MustNewDataService()
-	log := servicePaymentCollectedLog(t, ds, testDataService, testProvider, PaymentTypeQueryFee, big.NewInt(5))
-	log.Topics[0] = common.HexToHash("0x01")
-	short := &types.Log{Address: testDataService, Topics: []common.Hash{ds.abi.Events["ServicePaymentCollected"].ID}}
-
-	got, matches, err := ds.QueryFeeCollectedFromLogs([]*types.Log{log, short}, testDataService, testProvider)
-	require.NoError(t, err)
-	require.Nil(t, got)
-	require.Equal(t, 0, matches)
-}
-
-func TestQueryFeeCollectedFromLogs_MultipleMatches(t *testing.T) {
-	ds := MustNewDataService()
-	logs := []*types.Log{
-		servicePaymentCollectedLog(t, ds, testDataService, testProvider, PaymentTypeQueryFee, big.NewInt(5)),
-		servicePaymentCollectedLog(t, ds, testDataService, testProvider, PaymentTypeQueryFee, big.NewInt(7)),
+	tests := map[string]func(l *types.Log){
+		"other address": func(l *types.Log) { l.Address = common.HexToAddress("0x4444444444444444444444444444444444444444") },
+		"other provider": func(l *types.Log) {
+			l.Topics[1] = common.BytesToHash(common.HexToAddress("0x5555555555555555555555555555555555555555").Bytes())
+		},
+		"other event":    func(l *types.Log) { l.Topics[0] = common.HexToHash("0x01") },
+		"missing topics": func(l *types.Log) { l.Topics = l.Topics[:1] },
+		"other fee type": func(l *types.Log) { l.Topics[2] = common.BigToHash(big.NewInt(1)) },
 	}
 
-	got, matches, err := ds.QueryFeeCollectedFromLogs(logs, testDataService, testProvider)
-	require.NoError(t, err)
-	require.Equal(t, 2, matches)
-	require.Equal(t, int64(5), got.Int64())
+	for name, mutate := range tests {
+		t.Run(name, func(t *testing.T) {
+			log := servicePaymentCollectedLog(t, ds, testDataService, testProvider, PaymentTypeQueryFee, big.NewInt(5))
+			mutate(log)
+
+			got, err := ds.QueryFeeCollectedFromLogs([]*types.Log{log}, testDataService, testProvider)
+			require.NoError(t, err)
+			require.Nil(t, got)
+		})
+	}
 }
 
 func TestQueryFeeCollectedFromLogs_DecodeError(t *testing.T) {
@@ -105,6 +71,6 @@ func TestQueryFeeCollectedFromLogs_DecodeError(t *testing.T) {
 	log := servicePaymentCollectedLog(t, ds, testDataService, testProvider, PaymentTypeQueryFee, big.NewInt(5))
 	log.Data = log.Data[:10]
 
-	_, _, err := ds.QueryFeeCollectedFromLogs([]*types.Log{log}, testDataService, testProvider)
+	_, err := ds.QueryFeeCollectedFromLogs([]*types.Log{log}, testDataService, testProvider)
 	require.Error(t, err)
 }

@@ -129,7 +129,14 @@ func runProviderOperatorCollect(cmd *cobra.Command, args []string) error {
 			output.FinalState = formatCollectionState(providerv1.CollectionState_COLLECTION_STATE_COLLECT_PENDING)
 			output.FollowUp = "transaction submitted; wait for the receipt and mark the collection collected or retryable"
 		default:
-			collectedAmount, warning := collectedAmountFromResult(dataService, result, dataServiceAddress, providerKey.Address)
+			collectedAmount, err := dataService.QueryFeeCollectedFromLogs(result.Receipt.Logs, dataServiceAddress, providerKey.Address)
+			var warning string
+			switch {
+			case err != nil:
+				warning = fmt.Sprintf("collected amount not recorded: %s", err)
+			case collectedAmount == nil:
+				warning = "collected amount not recorded: no ServicePaymentCollected event in receipt"
+			}
 			if warning != "" {
 				zlog.Warn(warning, zap.String("tx_hash", resultTxHash(result)))
 				output.Warning = warning
@@ -151,22 +158,6 @@ func runProviderOperatorCollect(cmd *cobra.Command, args []string) error {
 
 		return output.print(format)
 	})
-}
-
-func collectedAmountFromResult(dataService *horizoncontracts.DataService, result *chainclient.TxResult, dataServiceAddress, providerAddress common.Address) (*big.Int, string) {
-	if result == nil || result.Receipt == nil {
-		return nil, "collected amount not recorded: no receipt available"
-	}
-	amount, matches, err := dataService.QueryFeeCollectedFromLogs(result.Receipt.Logs, dataServiceAddress, providerAddress)
-	switch {
-	case err != nil:
-		return nil, fmt.Sprintf("collected amount not recorded: %s", err)
-	case matches == 0:
-		return nil, "collected amount not recorded: no ServicePaymentCollected event in receipt"
-	case matches > 1:
-		return amount, "multiple ServicePaymentCollected events in receipt; recorded the first"
-	}
-	return amount, ""
 }
 
 func parseDataServiceCutPPM(cmd *cobra.Command) uint64 {

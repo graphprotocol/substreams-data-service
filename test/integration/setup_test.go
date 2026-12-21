@@ -414,7 +414,7 @@ func callDataServiceCollectWithReceipt(env *TestEnv, signedRAV *horizon.SignedRA
 }
 
 // queryFeeCollectedFromReceipt decodes the SubstreamsDataService ServicePaymentCollected query fee event from a receipt
-func queryFeeCollectedFromReceipt(t *testing.T, env *TestEnv, receipt *rpc.TransactionReceipt) (*big.Int, int) {
+func queryFeeCollectedFromReceipt(t *testing.T, env *TestEnv, receipt *rpc.TransactionReceipt) *big.Int {
 	t.Helper()
 
 	logs := make([]*gethtypes.Log, 0, len(receipt.Logs))
@@ -426,13 +426,13 @@ func queryFeeCollectedFromReceipt(t *testing.T, env *TestEnv, receipt *rpc.Trans
 		logs = append(logs, log)
 	}
 
-	tokens, matches, err := horizoncontracts.MustNewDataService().QueryFeeCollectedFromLogs(
+	tokens, err := horizoncontracts.MustNewDataService().QueryFeeCollectedFromLogs(
 		logs,
 		common.BytesToAddress(env.DataService.Address),
 		common.BytesToAddress(env.ServiceProvider.Address),
 	)
 	require.NoError(t, err)
-	return tokens, matches
+	return tokens
 }
 
 func assertEscrowBalanceExact(t *testing.T, env *TestEnv, payer, serviceProvider eth.Address, want *big.Int) {

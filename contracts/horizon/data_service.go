@@ -53,14 +53,12 @@ func (d *DataService) PackQueryFeeCollect(signedRAV *horizon.SignedRAV, dataServ
 }
 
 // QueryFeeCollectedFromLogs returns the tokens of the first ServicePaymentCollected log emitted by
-// dataService for serviceProvider with the query fee type, and how many such logs were found.
-func (d *DataService) QueryFeeCollectedFromLogs(logs []*types.Log, dataService, serviceProvider common.Address) (*big.Int, int, error) {
+// dataService for serviceProvider with the query fee type, or nil if there is none.
+func (d *DataService) QueryFeeCollectedFromLogs(logs []*types.Log, dataService, serviceProvider common.Address) (*big.Int, error) {
 	event := d.abi.Events["ServicePaymentCollected"]
 	feeTypeTopic := common.BigToHash(new(big.Int).SetUint64(uint64(PaymentTypeQueryFee)))
 	providerTopic := common.BytesToHash(serviceProvider.Bytes())
 
-	var first *big.Int
-	matches := 0
 	for _, log := range logs {
 		if log == nil || log.Address != dataService || len(log.Topics) < 3 {
 			continue
@@ -71,14 +69,11 @@ func (d *DataService) QueryFeeCollectedFromLogs(logs []*types.Log, dataService, 
 
 		values, err := event.Inputs.NonIndexed().Unpack(log.Data)
 		if err != nil {
-			return nil, 0, fmt.Errorf("decoding ServicePaymentCollected log: %w", err)
+			return nil, fmt.Errorf("decoding ServicePaymentCollected log: %w", err)
 		}
-		if matches == 0 {
-			first = values[0].(*big.Int)
-		}
-		matches++
+		return values[0].(*big.Int), nil
 	}
-	return first, matches, nil
+	return nil, nil
 }
 
 var dataServiceCollectDataABI = mustParseDataServiceCollectDataABI()
