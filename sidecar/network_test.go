@@ -17,8 +17,6 @@ func TestNormalizeNetwork(t *testing.T) {
 		"   ":                "",
 	}
 	for raw, want := range tests {
-		got, err := NormalizeNetwork(raw)
-		require.NoError(t, err, "%q", raw)
-		require.Equal(t, want, got, "%q", raw)
+		require.Equal(t, want, NormalizeNetwork(raw), "%q", raw)
 	}
 }

@@ -26,14 +26,8 @@ type initProviderSelection struct {
 var errNetworkRequired = errors.New("either <substreams_package.network> or <requested_network> is required when <provider_control_plane_endpoint> is not set")
 
 func resolveDirectNetwork(pkg *pbsubstreams.Package, requested, configured string) (string, error) {
-	requestedNetwork, err := sidecarlib.NormalizeNetwork(requested)
-	if err != nil {
-		return "", fmt.Errorf("invalid <requested_network>: %w", err)
-	}
-	configuredNetwork, err := sidecarlib.NormalizeNetwork(configured)
-	if err != nil {
-		return "", fmt.Errorf("invalid sidecar <network>: %w", err)
-	}
+	requestedNetwork := sidecarlib.NormalizeNetwork(requested)
+	configuredNetwork := sidecarlib.NormalizeNetwork(configured)
 
 	if requestedNetwork != "" && configuredNetwork != "" && requestedNetwork != configuredNetwork {
 		return "", fmt.Errorf("requested network %q conflicts with sidecar network %q", requestedNetwork, configuredNetwork)
@@ -56,10 +50,7 @@ func resolveRequestedNetwork(pkg *pbsubstreams.Package, requested string) (strin
 }
 
 func resolveNetwork(pkg *pbsubstreams.Package, requested, requestedSource string) (string, error) {
-	requestedNetwork, err := sidecarlib.NormalizeNetwork(requested)
-	if err != nil {
-		return "", fmt.Errorf("invalid <requested_network>: %w", err)
-	}
+	requestedNetwork := sidecarlib.NormalizeNetwork(requested)
 
 	if pkg == nil {
 		if requestedNetwork != "" {
@@ -68,10 +59,7 @@ func resolveNetwork(pkg *pbsubstreams.Package, requested, requestedSource string
 		return "", errNetworkRequired
 	}
 
-	topLevelNetwork, err := sidecarlib.NormalizeNetwork(pkg.GetNetwork())
-	if err != nil {
-		return "", fmt.Errorf("invalid <substreams_package.network>: %w", err)
-	}
+	topLevelNetwork := sidecarlib.NormalizeNetwork(pkg.GetNetwork())
 
 	normalizedNetworks, err := normalizePackageNetworks(pkg.GetNetworks())
 	if err != nil {
@@ -126,10 +114,7 @@ func normalizePackageNetworks(networks map[string]*pbsubstreams.NetworkParams) (
 		if strings.TrimSpace(rawNetwork) == "" {
 			return nil, fmt.Errorf("invalid <substreams_package.networks[%q]>: network is required", rawNetwork)
 		}
-		network, err := sidecarlib.NormalizeNetwork(rawNetwork)
-		if err != nil {
-			return nil, fmt.Errorf("invalid <substreams_package.networks[%q]>: %w", rawNetwork, err)
-		}
+		network := sidecarlib.NormalizeNetwork(rawNetwork)
 		if _, ok := normalized[network]; ok {
 			return nil, fmt.Errorf("duplicate normalized <substreams_package.networks> entry %q", network)
 		}

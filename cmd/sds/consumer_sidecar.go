@@ -94,8 +94,7 @@ func runConsumerSidecar(cmd *cobra.Command, args []string) error {
 		}
 		return fileConfig.Network
 	}())
-	network, err := sidecarlib.NormalizeNetwork(networkRaw)
-	cli.NoError(err, "invalid <network> %q", networkRaw)
+	network := sidecarlib.NormalizeNetwork(networkRaw)
 	payerHex := resolveString("payer-address", func() string {
 		if fileConfig == nil {
 			return ""

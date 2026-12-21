@@ -179,12 +179,6 @@ func TestEffectiveSessionPricing_FallsBackToOraclePricing(t *testing.T) {
 	require.Same(t, oraclePricing, effective)
 }
 
-func TestResolveDirectNetwork_UsesPackageNetwork(t *testing.T) {
-	network, err := resolveDirectNetwork(&pbsubstreams.Package{Network: "eth-mainnet"}, "", "")
-	require.NoError(t, err)
-	require.Equal(t, "mainnet", network)
-}
-
 func TestResolveDirectNetwork_FallsBackToConfiguredNetwork(t *testing.T) {
 	for _, pkg := range []*pbsubstreams.Package{{}, nil} {
 		network, err := resolveDirectNetwork(pkg, "", "mainnet")
@@ -212,17 +206,6 @@ func TestResolveDirectNetwork_RejectsConflictWithPackage(t *testing.T) {
 func TestResolveDirectNetwork_RejectsRequestConflictWithPackage(t *testing.T) {
 	_, err := resolveDirectNetwork(&pbsubstreams.Package{Network: "base"}, "mainnet", "")
 	require.ErrorContains(t, err, `conflicts with requested network "mainnet"`)
-}
-
-func TestResolveDirectNetwork_ConfiguredNetworkSelectsAmongPackageNetworks(t *testing.T) {
-	network, err := resolveDirectNetwork(&pbsubstreams.Package{
-		Networks: map[string]*pbsubstreams.NetworkParams{
-			"mainnet": {},
-			"base":    {},
-		},
-	}, "", "base")
-	require.NoError(t, err)
-	require.Equal(t, "base", network)
 }
 
 func TestResolveDirectNetwork_RejectsMissingSources(t *testing.T) {

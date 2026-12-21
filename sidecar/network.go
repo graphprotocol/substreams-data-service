@@ -1,7 +1,6 @@
 package sidecar
 
 import (
-	"errors"
 	"strings"
 )
 
@@ -25,22 +24,18 @@ var networkAliases = map[string]string{
 	"sepolia":          "sepolia",
 }
 
-func NormalizeNetwork(raw string) (string, error) {
+func NormalizeNetwork(raw string) string {
 	network := strings.TrimSpace(raw)
 	if network == "" {
-		return "", nil
+		return ""
 	}
 
 	network = strings.ToLower(network)
 	network = strings.ReplaceAll(network, "_", "-")
 	network = strings.Join(strings.Fields(network), "-")
-	if network == "" {
-		return "", errors.New("network is required")
-	}
-
 	if canonical, found := networkAliases[network]; found {
-		return canonical, nil
+		return canonical
 	}
 
-	return network, nil
+	return network
 }
