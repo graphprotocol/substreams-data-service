@@ -18,6 +18,11 @@ import (
 
 // waitForReceipt waits for a transaction receipt
 func waitForReceipt(ctx context.Context, rpcClient *rpc.Client, txHash string) error {
+	_, err := waitForTransactionReceipt(ctx, rpcClient, txHash)
+	return err
+}
+
+func waitForTransactionReceipt(ctx context.Context, rpcClient *rpc.Client, txHash string) (*rpc.TransactionReceipt, error) {
 	timeout := time.After(30 * time.Second)
 	ticker := time.NewTicker(500 * time.Millisecond)
 	defer ticker.Stop()
@@ -26,24 +31,30 @@ func waitForReceipt(ctx context.Context, rpcClient *rpc.Client, txHash string) e
 	for {
 		select {
 		case <-timeout:
-			return fmt.Errorf("timeout waiting for transaction %s", txHash)
+			return nil, fmt.Errorf("timeout waiting for transaction %s", txHash)
 		case <-ticker.C:
 			receipt, err := rpcClient.TransactionReceipt(ctx, hash)
 			if err != nil || receipt == nil {
 				continue // Not mined yet
 			}
 			if receipt.Status != nil && uint64(*receipt.Status) == 0 {
-				return fmt.Errorf("transaction failed: %s", txHash)
+				return nil, fmt.Errorf("transaction failed: %s", txHash)
 			}
-			return nil
+			return receipt, nil
 		case <-ctx.Done():
-			return ctx.Err()
+			return nil, ctx.Err()
 		}
 	}
 }
 
 // SendTransaction sends a transaction and waits for receipt
 func SendTransaction(ctx context.Context, rpcClient *rpc.Client, key *eth.PrivateKey, chainID uint64, to *eth.Address, value *big.Int, data []byte) error {
+	_, err := SendTransactionWithReceipt(ctx, rpcClient, key, chainID, to, value, data)
+	return err
+}
+
+// SendTransactionWithReceipt sends a transaction, waits for its receipt and returns it
+func SendTransactionWithReceipt(ctx context.Context, rpcClient *rpc.Client, key *eth.PrivateKey, chainID uint64, to *eth.Address, value *big.Int, data []byte) (*rpc.TransactionReceipt, error) {
 	from := key.PublicKey().Address()
 
 	toStr := "contract_creation"
@@ -58,14 +69,14 @@ func SendTransaction(ctx context.Context, rpcClient *rpc.Client, key *eth.Privat
 	nonce, err := rpcClient.Nonce(ctx, from, nil)
 	if err != nil {
 		zlog.Error("failed to get nonce", zap.Error(err), zap.Stringer("from", from))
-		return fmt.Errorf("getting nonce: %w", err)
+		return nil, fmt.Errorf("getting nonce: %w", err)
 	}
 	zlog.Debug("got nonce", zap.Uint64("nonce", nonce))
 
 	// Get gas price
 	gasPrice, err := rpcClient.GasPrice(ctx)
 	if err != nil {
-		return fmt.Errorf("getting gas price: %w", err)
+		return nil, fmt.Errorf("getting gas price: %w", err)
 	}
 
 	gasLimit := uint64(500000)
@@ -73,14 +84,14 @@ func SendTransaction(ctx context.Context, rpcClient *rpc.Client, key *eth.Privat
 	// Create signer and sign transaction using eth-go
 	signer, err := native.NewPrivateKeySigner(zlog, big.NewInt(int64(chainID)), key)
 	if err != nil {
-		return fmt.Errorf("creating signer: %w", err)
+		return nil, fmt.Errorf("creating signer: %w", err)
 	}
 
 	zlog.Debug("signing transaction", zap.Uint64("chain_id", chainID))
 	signedTx, err := signer.SignTransaction(nonce, toBytes, value, gasLimit, gasPrice, data)
 	if err != nil {
 		zlog.Error("failed to sign transaction", zap.Error(err), zap.Uint64("chain_id", chainID))
-		return fmt.Errorf("signing transaction: %w", err)
+		return nil, fmt.Errorf("signing transaction: %w", err)
 	}
 
 	// Send
@@ -88,17 +99,17 @@ func SendTransaction(ctx context.Context, rpcClient *rpc.Client, key *eth.Privat
 	txHash, err := rpcClient.SendRawTransaction(ctx, signedTx)
 	if err != nil {
 		zlog.Error("failed to send transaction", zap.Error(err))
-		return fmt.Errorf("sending transaction: %w", err)
+		return nil, fmt.Errorf("sending transaction: %w", err)
 	}
 	zlog.Debug("transaction submitted", zap.String("tx_hash", txHash))
 
-	err = waitForReceipt(ctx, rpcClient, txHash)
+	receipt, err := waitForTransactionReceipt(ctx, rpcClient, txHash)
 	if err != nil {
 		zlog.Error("transaction failed", zap.Error(err), zap.String("tx_hash", txHash))
 	} else {
 		zlog.Debug("transaction confirmed", zap.String("tx_hash", txHash))
 	}
-	return err
+	return receipt, err
 }
 
 // CallContract makes a read-only contract call

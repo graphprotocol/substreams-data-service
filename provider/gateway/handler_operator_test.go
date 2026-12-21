@@ -210,3 +210,46 @@ func collectionKeyProto(sessionID string, rav *horizon.SignedRAV) *providerv1.Co
 		DataService:     commonv1.AddressFromEth(rav.Message.DataService),
 	}
 }
+
+func TestProviderOperatorService_MarkCollectionCollectedAmount(t *testing.T) {
+	ctx := context.Background()
+
+	markCollected := func(t *testing.T, collected *commonv1.GRT) (*providerv1.CollectionRecord, error) {
+		t.Helper()
+		_, client, rav := newOperatorServiceFixture(t)
+		key := collectionKeyProto("session-1", rav)
+		expected := commonv1.GRTFromBigInt(big.NewInt(1000))
+
+		_, err := client.MarkCollectionPending(ctx, operatorRequest(&providerv1.MarkCollectionPendingRequest{
+			Key: key, ExpectedValue: expected,
+		}, "admin-token"))
+		require.NoError(t, err)
+
+		resp, err := client.MarkCollectionCollected(ctx, operatorRequest(&providerv1.MarkCollectionCollectedRequest{
+			Key: key, ExpectedValue: expected, TxHash: "0xabc", CollectedAmount: collected,
+		}, "admin-token"))
+		if err != nil {
+			return nil, err
+		}
+		return resp.Msg.GetCollection(), nil
+	}
+
+	t.Run("above expected value is rejected", func(t *testing.T) {
+		_, err := markCollected(t, commonv1.GRTFromBigInt(big.NewInt(1001)))
+		require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
+	})
+
+	t.Run("equal to expected value is accepted", func(t *testing.T) {
+		record, err := markCollected(t, commonv1.GRTFromBigInt(big.NewInt(1000)))
+		require.NoError(t, err)
+		require.Equal(t, providerv1.CollectionState_COLLECTION_STATE_COLLECTED, record.GetState())
+		require.Equal(t, int64(1000), record.GetCollectedAmount().ToBigInt().Int64())
+	})
+
+	t.Run("absent amount is accepted", func(t *testing.T) {
+		record, err := markCollected(t, nil)
+		require.NoError(t, err)
+		require.Equal(t, providerv1.CollectionState_COLLECTION_STATE_COLLECTED, record.GetState())
+		require.Nil(t, record.GetCollectedAmount())
+	})
+}

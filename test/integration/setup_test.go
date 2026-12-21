@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ethereum/go-ethereum/common"
+	gethtypes "github.com/ethereum/go-ethereum/core/types"
 	psqlrepo "github.com/graphprotocol/substreams-data-service/provider/repository/psql"
 	"github.com/streamingfast/eth-go"
 	"github.com/streamingfast/eth-go/rpc"
@@ -364,6 +366,12 @@ func encodeCollectData(signedRAV *horizon.SignedRAV, dataServiceCut uint64, rece
 
 // callDataServiceCollect calls SubstreamsDataService.collect()
 func callDataServiceCollect(env *TestEnv, signedRAV *horizon.SignedRAV, dataServiceCut uint64) (uint64, error) {
+	delta, _, err := callDataServiceCollectWithReceipt(env, signedRAV, dataServiceCut)
+	return delta, err
+}
+
+// callDataServiceCollectWithReceipt calls SubstreamsDataService.collect() and also returns the transaction receipt
+func callDataServiceCollectWithReceipt(env *TestEnv, signedRAV *horizon.SignedRAV, dataServiceCut uint64) (uint64, *rpc.TransactionReceipt, error) {
 	rav := signedRAV.Message
 	zlog.Debug("preparing SubstreamsDataService.collect() call",
 		zap.Uint64("chain_id", env.ChainID),
@@ -376,7 +384,7 @@ func callDataServiceCollect(env *TestEnv, signedRAV *horizon.SignedRAV, dataServ
 	// Query tokens collected before the call to calculate delta
 	collectedBefore, err := callTokensCollected(env, rav.DataService, rav.CollectionID, rav.ServiceProvider, rav.Payer)
 	if err != nil {
-		return 0, fmt.Errorf("failed to query tokensCollected before: %w", err)
+		return 0, nil, fmt.Errorf("failed to query tokensCollected before: %w", err)
 	}
 	zlog.Debug("tokens collected before", zap.Uint64("amount", collectedBefore))
 
@@ -385,23 +393,46 @@ func callDataServiceCollect(env *TestEnv, signedRAV *horizon.SignedRAV, dataServ
 	paymentType := uint8(0) // QueryFee payment type
 	calldata, err := env.DataService.CallData("collect", env.ServiceProvider.Address, paymentType, encodedData)
 	if err != nil {
-		return 0, fmt.Errorf("encoding SubstreamsDataService.collect call: %w", err)
+		return 0, nil, fmt.Errorf("encoding SubstreamsDataService.collect call: %w", err)
 	}
 
 	zlog.Debug("sending SubstreamsDataService.collect() transaction", zap.Uint64("chain_id", env.ChainID))
-	if err := devenv.SendTransaction(context.Background(), getRPCClient(env), env.ServiceProvider.PrivateKey, env.ChainID, &env.DataService.Address, big.NewInt(0), calldata); err != nil {
+	receipt, err := devenv.SendTransactionWithReceipt(context.Background(), getRPCClient(env), env.ServiceProvider.PrivateKey, env.ChainID, &env.DataService.Address, big.NewInt(0), calldata)
+	if err != nil {
 		zlog.Error("SubstreamsDataService.collect() transaction failed", zap.Error(err), zap.Uint64("chain_id", env.ChainID))
-		return 0, err
+		return 0, nil, err
 	}
 
 	// Query tokens collected after the call to calculate delta
 	collectedAfter, err := callTokensCollected(env, rav.DataService, rav.CollectionID, rav.ServiceProvider, rav.Payer)
 	if err != nil {
-		return 0, fmt.Errorf("failed to query tokensCollected after: %w", err)
+		return 0, nil, fmt.Errorf("failed to query tokensCollected after: %w", err)
 	}
 	delta := collectedAfter - collectedBefore
 	zlog.Debug("SubstreamsDataService.collect() transaction confirmed", zap.Uint64("tokens_collected_delta", delta), zap.Uint64("total_collected", collectedAfter))
-	return delta, nil
+	return delta, receipt, nil
+}
+
+// queryFeeCollectedFromReceipt decodes the SubstreamsDataService ServicePaymentCollected query fee event from a receipt
+func queryFeeCollectedFromReceipt(t *testing.T, env *TestEnv, receipt *rpc.TransactionReceipt) *big.Int {
+	t.Helper()
+
+	logs := make([]*gethtypes.Log, 0, len(receipt.Logs))
+	for _, entry := range receipt.Logs {
+		log := &gethtypes.Log{Address: common.BytesToAddress(entry.Address), Data: entry.Data}
+		for _, topic := range entry.Topics {
+			log.Topics = append(log.Topics, common.BytesToHash(topic))
+		}
+		logs = append(logs, log)
+	}
+
+	tokens, err := horizoncontracts.MustNewDataService().QueryFeeCollectedFromLogs(
+		logs,
+		common.BytesToAddress(env.DataService.Address),
+		common.BytesToAddress(env.ServiceProvider.Address),
+	)
+	require.NoError(t, err)
+	return tokens
 }
 
 func assertEscrowBalanceExact(t *testing.T, env *TestEnv, payer, serviceProvider eth.Address, want *big.Int) {

@@ -35,6 +35,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Fixed delayed RAV acceptance, exact-snapshot handling, stale request behavior, and under/overpayment validation in provider-originated `RavRequest` flows.
 - Fixed operator funding approval reset behavior so reset-first flows cannot be skipped accidentally when `--no-wait` is used.
 - Fixed documentation drift around provider public/private surfaces, plugin gateway port/transport, runtime compatibility, TLS/plaintext posture, and local reflex operator flows.
+- Fixed `sds provider operator collect` not recording the collected amount: it now stores the gross amount from the data service's `ServicePaymentCollected` event in `collected_amount`, and the operator API rejects amounts above the RAV value.
 
 ### Removed
 
