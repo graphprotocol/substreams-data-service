@@ -38,6 +38,7 @@ func TestSessionClose_ConsumerEndSession_IsDeprecatedForProviderManagedSessions(
 	domain := env.Domain()
 
 	providerGateway, err := providergateway.New(&providergateway.Config{
+		Network:           "mainnet",
 		ListenAddr:        ":19028",
 		ServiceProvider:   env.ServiceProvider.Address,
 		Domain:            domain,
@@ -59,6 +60,7 @@ func TestSessionClose_ConsumerEndSession_IsDeprecatedForProviderManagedSessions(
 	time.Sleep(100 * time.Millisecond)
 
 	consumerSidecar := consumersidecar.New(&consumersidecar.Config{
+		Network:         "mainnet",
 		ListenAddr:      ":19029",
 		SignerKey:       setup.SignerKey,
 		Domain:          domain,

@@ -171,6 +171,7 @@ var ProviderGatewayCommand = Command(
 		flags.String("escrow-address", "", "PaymentsEscrow contract address for balance queries (required)")
 		flags.String("rpc-endpoint", "", "Ethereum RPC endpoint for on-chain queries (required)")
 		flags.String("data-plane-endpoint", "", "Session-specific Substreams data-plane endpoint advertised by the provider handshake (required)")
+		flags.String("network", "", "Network this provider serves, as a Graph networks registry name (required)")
 		flags.String("pricing-config", "", "Path to pricing configuration YAML file (uses defaults if not provided)")
 		flags.Bool("plaintext", false, "Serve plaintext h2c instead of TLS (local/demo only)")
 		flags.String("tls-cert-file", "", "Path to the TLS certificate PEM file")
@@ -198,6 +199,7 @@ func StartProviderGateway(
 	escrowAddr eth.Address,
 	rpcEndpoint string,
 	dataPlaneEndpoint string,
+	network string,
 	repositoryDSN string,
 	paymentTransportConfig sidecarlib.ServerTransportConfig,
 	pluginTransportConfig sidecarlib.ServerTransportConfig,
@@ -225,6 +227,7 @@ func StartProviderGateway(
 		RPCEndpoint:       rpcEndpoint,
 		PricingConfig:     pricingConfig,
 		DataPlaneEndpoint: dataPlaneEndpoint,
+		Network:           network,
 		Repository:        repo,
 		TransportConfig:   paymentTransportConfig,
 	}
@@ -275,6 +278,7 @@ func runProviderGateway(cmd *cobra.Command, args []string) error {
 	escrowHex := sflags.MustGetString(cmd, "escrow-address")
 	rpcEndpoint := sflags.MustGetString(cmd, "rpc-endpoint")
 	dataPlaneEndpoint := sflags.MustGetString(cmd, "data-plane-endpoint")
+	network := sflags.MustGetString(cmd, "network")
 	pricingConfigPath := sflags.MustGetString(cmd, "pricing-config")
 	plaintext := sflags.MustGetBool(cmd, "plaintext")
 	tlsCertFile := sflags.MustGetString(cmd, "tls-cert-file")
@@ -298,6 +302,7 @@ func runProviderGateway(cmd *cobra.Command, args []string) error {
 
 	cli.Ensure(rpcEndpoint != "", "<rpc-endpoint> is required")
 	cli.Ensure(dataPlaneEndpoint != "", "<data-plane-endpoint> is required")
+	cli.Ensure(network != "", "<network> is required")
 
 	transportConfig := sidecarlib.ServerTransportConfig{
 		Plaintext:   plaintext,
@@ -344,6 +349,7 @@ func runProviderGateway(cmd *cobra.Command, args []string) error {
 		PricingConfig:       providerPricingConfig.ToPricingConfig(),
 		RAVRequestThreshold: providerPricingConfig.RAVRequestThreshold,
 		DataPlaneEndpoint:   dataPlaneEndpoint,
+		Network:             network,
 		TransportConfig:     transportConfig,
 		OperatorAuthConfig:  operatorAuthConfig,
 		Repository:          repo,

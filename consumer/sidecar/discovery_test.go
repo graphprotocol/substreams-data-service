@@ -178,3 +178,37 @@ func TestEffectiveSessionPricing_FallsBackToOraclePricing(t *testing.T) {
 	require.NoError(t, err)
 	require.Same(t, oraclePricing, effective)
 }
+
+func TestResolveDirectNetwork_FallsBackToConfiguredNetwork(t *testing.T) {
+	for _, pkg := range []*pbsubstreams.Package{{}, nil} {
+		network, err := resolveDirectNetwork(pkg, "", "mainnet")
+		require.NoError(t, err)
+		require.Equal(t, "mainnet", network)
+	}
+}
+
+func TestResolveDirectNetwork_AcceptsMatchingConfiguredNetwork(t *testing.T) {
+	network, err := resolveDirectNetwork(&pbsubstreams.Package{Network: "mainnet"}, "", "eth")
+	require.NoError(t, err)
+	require.Equal(t, "mainnet", network)
+}
+
+func TestResolveDirectNetwork_RejectsConflictWithRequest(t *testing.T) {
+	_, err := resolveDirectNetwork(nil, "base", "mainnet")
+	require.ErrorContains(t, err, "conflicts with sidecar network")
+}
+
+func TestResolveDirectNetwork_RejectsConflictWithPackage(t *testing.T) {
+	_, err := resolveDirectNetwork(&pbsubstreams.Package{Network: "base"}, "", "mainnet")
+	require.ErrorContains(t, err, `conflicts with sidecar network "mainnet"`)
+}
+
+func TestResolveDirectNetwork_RejectsRequestConflictWithPackage(t *testing.T) {
+	_, err := resolveDirectNetwork(&pbsubstreams.Package{Network: "base"}, "mainnet", "")
+	require.ErrorContains(t, err, `conflicts with requested network "mainnet"`)
+}
+
+func TestResolveDirectNetwork_RejectsMissingSources(t *testing.T) {
+	_, err := resolveDirectNetwork(nil, "", "")
+	require.ErrorContains(t, err, "<network>")
+}

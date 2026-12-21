@@ -46,6 +46,7 @@ func TestPaymentSession_StopsOnLowFunds(t *testing.T) {
 
 	repo := repository.NewInMemoryRepository()
 	providerGateway, gatewayClient, shutdown := startPaymentGatewayForTest(t, ":19015", &providergateway.Config{
+		Network:             "mainnet",
 		ListenAddr:          ":19015",
 		ServiceProvider:     serviceProvider.Address,
 		Domain:              env.Domain(),
@@ -116,6 +117,7 @@ func TestPaymentSession_StaleRAVSubmissionAfterLowFundsStillSurfacesPaymentIssue
 
 	repo := repository.NewInMemoryRepository()
 	providerGateway, gatewayClient, shutdown := startPaymentGatewayForTest(t, ":19018", &providergateway.Config{
+		Network:             "mainnet",
 		ListenAddr:          ":19018",
 		ServiceProvider:     serviceProvider.Address,
 		Domain:              env.Domain(),
@@ -192,6 +194,7 @@ func TestPaymentSession_ExactBalanceContinues(t *testing.T) {
 
 	repo := repository.NewInMemoryRepository()
 	providerGateway, gatewayClient, shutdown := startPaymentGatewayForTest(t, ":19016", &providergateway.Config{
+		Network:             "mainnet",
 		ListenAddr:          ":19016",
 		ServiceProvider:     serviceProvider.Address,
 		Domain:              env.Domain(),
@@ -240,6 +243,7 @@ func TestPaymentSession_FailsOpenWhenEscrowBalanceUnknown(t *testing.T) {
 
 	repo := repository.NewInMemoryRepository()
 	providerGateway, gatewayClient, shutdown := startPaymentGatewayForTest(t, ":19017", &providergateway.Config{
+		Network:             "mainnet",
 		ListenAddr:          ":19017",
 		ServiceProvider:     env.ServiceProvider.Address,
 		Domain:              env.Domain(),
@@ -385,6 +389,7 @@ func startGatewaySession(
 	require.NoError(t, err)
 
 	startResp, err := gatewayClient.StartSession(ctx, connect.NewRequest(&providerv1.StartSessionRequest{
+		Network: "mainnet",
 		EscrowAccount: &commonv1.EscrowAccount{
 			Payer:       commonv1.AddressFromEth(payer),
 			Receiver:    commonv1.AddressFromEth(serviceProvider),

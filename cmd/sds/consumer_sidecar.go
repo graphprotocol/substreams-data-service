@@ -35,6 +35,7 @@ var consumerSidecarCmd = Command(
 		flags.Uint64("chain-id", 1337, "Chain ID for EIP-712 domain")
 		flags.String("collector-address", "", "Collector contract address for EIP-712 domain (required)")
 		flags.String("oracle-endpoint", "", "Oracle endpoint used for provider discovery when no direct provider override is supplied")
+		flags.String("network", "", "Network served by the direct provider endpoint (Graph networks registry name); fallback when the request and package carry none")
 		flags.String("provider-control-plane-endpoint", "", "Optional direct provider control-plane endpoint override for ingress runtime streams")
 		flags.String("payer-address", "", "Ingress runtime payer address")
 		flags.String("receiver-address", "", "Ingress runtime receiver/service provider address (required only with direct provider override)")
@@ -87,6 +88,13 @@ func runConsumerSidecar(cmd *cobra.Command, args []string) error {
 		}
 		return fileConfig.ProviderControlPlaneEndpoint
 	}())
+	networkRaw := resolveString("network", func() string {
+		if fileConfig == nil {
+			return ""
+		}
+		return fileConfig.Network
+	}())
+	network := sidecarlib.NormalizeNetwork(networkRaw)
 	payerHex := resolveString("payer-address", func() string {
 		if fileConfig == nil {
 			return ""
@@ -157,6 +165,7 @@ func runConsumerSidecar(cmd *cobra.Command, args []string) error {
 		SignerKey:                      signerKey,
 		Domain:                         horizon.NewDomain(chainID, collectorAddr),
 		OracleEndpoint:                 oracleEndpoint,
+		Network:                        network,
 		IngressConfig:                  ingressConfig,
 		PaymentSessionRoundtripTimeout: paymentSessionRoundtripTimeout,
 		TransportConfig:                transportConfig,

@@ -201,7 +201,9 @@ type StartSessionRequest struct {
 	// The escrow account funding this session
 	EscrowAccount *v1.EscrowAccount `protobuf:"bytes,1,opt,name=escrow_account,json=escrowAccount,proto3" json:"escrow_account,omitempty"`
 	// Initial RAV (can be a zero-value RAV for new sessions)
-	InitialRav    *v1.SignedRAV `protobuf:"bytes,2,opt,name=initial_rav,json=initialRav,proto3" json:"initial_rav,omitempty"`
+	InitialRav *v1.SignedRAV `protobuf:"bytes,2,opt,name=initial_rav,json=initialRav,proto3" json:"initial_rav,omitempty"`
+	// Graph networks registry name of the network the session is for (e.g. "mainnet"). Required by providers.
+	Network       string `protobuf:"bytes,3,opt,name=network,proto3" json:"network,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -248,6 +250,13 @@ func (x *StartSessionRequest) GetInitialRav() *v1.SignedRAV {
 		return x.InitialRav
 	}
 	return nil
+}
+
+func (x *StartSessionRequest) GetNetwork() string {
+	if x != nil {
+		return x.Network
+	}
+	return ""
 }
 
 type StartSessionResponse struct {
@@ -979,11 +988,12 @@ const file_graph_substreams_data_service_provider_v1_gateway_proto_rawDesc = "" 
 	"\x0epayment_status\x18\x02 \x01(\v26.graph.substreams.data_service.common.v1.PaymentStatusR\rpaymentStatus\x12Q\n" +
 	"\n" +
 	"end_reason\x18\x03 \x01(\x0e22.graph.substreams.data_service.common.v1.EndReasonR\tendReason\x126\n" +
-	"\x17payment_control_pending\x18\x04 \x01(\bR\x15paymentControlPending\"\xc9\x01\n" +
+	"\x17payment_control_pending\x18\x04 \x01(\bR\x15paymentControlPending\"\xe3\x01\n" +
 	"\x13StartSessionRequest\x12]\n" +
 	"\x0eescrow_account\x18\x01 \x01(\v26.graph.substreams.data_service.common.v1.EscrowAccountR\rescrowAccount\x12S\n" +
 	"\vinitial_rav\x18\x02 \x01(\v22.graph.substreams.data_service.common.v1.SignedRAVR\n" +
-	"initialRav\"\xd8\x02\n" +
+	"initialRav\x12\x18\n" +
+	"\anetwork\x18\x03 \x01(\tR\anetwork\"\xd8\x02\n" +
 	"\x14StartSessionResponse\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12K\n" +

@@ -39,6 +39,7 @@ func TestPaymentGateway_OnChainAuthorization(t *testing.T) {
 	domain := env.Domain()
 
 	providerConfig := &providergateway.Config{
+		Network:           "mainnet",
 		ListenAddr:        ":19005",
 		ServiceProvider:   env.ServiceProvider.Address,
 		Domain:            domain,
@@ -73,6 +74,7 @@ func TestPaymentGateway_OnChainAuthorization(t *testing.T) {
 	// Validate the gateway StartSession path enforces on-chain authorization
 	gatewayClient := providerv1connect.NewPaymentGatewayServiceClient(http.DefaultClient, "http://localhost:19005")
 	startResp, err := gatewayClient.StartSession(ctx, connect.NewRequest(&providerv1.StartSessionRequest{
+		Network: "mainnet",
 		EscrowAccount: &commonv1.EscrowAccount{
 			Payer:       commonv1.AddressFromEth(env.Payer.Address),
 			Receiver:    commonv1.AddressFromEth(env.ServiceProvider.Address),

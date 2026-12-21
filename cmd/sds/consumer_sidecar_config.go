@@ -14,6 +14,7 @@ type consumerSidecarRuntimeFileConfig struct {
 	DataServiceAddress           string `yaml:"data_service_address"`
 	OracleEndpoint               string `yaml:"oracle_endpoint"`
 	ProviderControlPlaneEndpoint string `yaml:"provider_control_plane_endpoint"`
+	Network                      string `yaml:"network"`
 }
 
 func loadConsumerSidecarRuntimeFileConfig(path string) (*consumerSidecarRuntimeFileConfig, error) {
@@ -32,6 +33,7 @@ func loadConsumerSidecarRuntimeFileConfig(path string) (*consumerSidecarRuntimeF
 	cfg.DataServiceAddress = strings.TrimSpace(cfg.DataServiceAddress)
 	cfg.OracleEndpoint = strings.TrimSpace(cfg.OracleEndpoint)
 	cfg.ProviderControlPlaneEndpoint = strings.TrimSpace(cfg.ProviderControlPlaneEndpoint)
+	cfg.Network = strings.TrimSpace(cfg.Network)
 
 	return &cfg, nil
 }
