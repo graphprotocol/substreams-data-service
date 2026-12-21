@@ -45,6 +45,7 @@ func newFundsTestSession(t *testing.T, repo repository.GlobalRepository, id stri
 	session := repository.NewSession(id, payer, fundsTestProvider, fundsTestDataService, repository.PricingConfig{})
 	session.CurrentRAV = &horizon.SignedRAV{
 		Message: &horizon.RAV{
+			CollectionID:    mustCollectionID(t, id),
 			Payer:           payer,
 			ServiceProvider: fundsTestProvider,
 			DataService:     fundsTestDataService,
@@ -86,7 +87,7 @@ func TestAssessSessionFunds_CountsOtherSessionsOfPayer(t *testing.T) {
 
 	resp := needMoreFundsResponse(assessed, low)
 	need := resp.GetNeedMoreFunds()
-	require.Equal(t, "7", need.GetTotalOutstanding().ToBigInt().String())
+	require.Equal(t, "8", need.GetTotalOutstanding().ToBigInt().String())
 	require.Equal(t, "1", need.GetMinimumNeeded().ToBigInt().String())
 	require.Len(t, need.GetOutstandingRavs(), 1)
 	require.Equal(t, "3", need.GetOutstandingRavs()[0].GetRav().GetValueAggregate().ToBigInt().String())

@@ -907,6 +907,20 @@ func TestInMemory_PayerOutstanding(t *testing.T) {
 		requireOutstanding(t, repo, f, "", 2)
 	})
 
+	t.Run("zero collection ID records are not counted", func(t *testing.T) {
+		repo := repository.NewInMemoryRepository()
+		f.addSession(t, repo, "a", f.payer, f.provider, f.dataService, 2, 0)
+		require.NoError(t, repo.SessionCreate(ctx, repository.NewSession("legacy", f.payer, f.provider, f.dataService, sds.PricingConfig{
+			PricePerBlock: sds.MustNewGRT(1),
+			PricePerByte:  sds.MustNewGRT(1),
+		})))
+		legacy := newTestCollectionRAV(big.NewInt(4))
+		legacy.Message.Payer, legacy.Message.ServiceProvider, legacy.Message.DataService = f.payer, f.provider, f.dataService
+		legacy.Message.CollectionID = horizon.CollectionID{}
+		require.NoError(t, repo.SessionUpdateRAVAndBaseline(ctx, "legacy", legacy, 0, 0, 0, big.NewInt(0)))
+		requireOutstanding(t, repo, f, "", 2)
+	})
+
 	t.Run("never collected record has nil collected value", func(t *testing.T) {
 		repo := repository.NewInMemoryRepository()
 		rav := f.addSession(t, repo, "a", f.payer, f.provider, f.dataService, 3, 0)

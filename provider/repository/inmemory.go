@@ -643,7 +643,8 @@ func (r *InMemoryRepository) PayerOutstanding(_ context.Context, payer, serviceP
 		if record.State == CollectionStateCollected ||
 			!bytes.Equal(record.Key.Payer, payer) ||
 			!bytes.Equal(record.Key.ServiceProvider, serviceProvider) ||
-			!bytes.Equal(record.Key.DataService, dataService) {
+			!bytes.Equal(record.Key.DataService, dataService) ||
+			record.Key.CollectionID == (horizon.CollectionID{}) {
 			return true
 		}
 		owed := new(big.Int).Set(record.ValueAggregate)

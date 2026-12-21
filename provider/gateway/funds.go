@@ -118,7 +118,7 @@ func needMoreFundsResponse(session *repository.Session, assessment *fundsAssessm
 		Message: &providerv1.PaymentSessionResponse_NeedMoreFunds{
 			NeedMoreFunds: &providerv1.NeedMoreFunds{
 				OutstandingRavs:  outstandingRAVs,
-				TotalOutstanding: commonv1.GRTFromBigInt(assessment.currentOutstanding),
+				TotalOutstanding: commonv1.GRTFromBigInt(assessment.projectedOutstanding),
 				EscrowBalance:    commonv1.GRTFromBigInt(assessment.escrowBalance),
 				MinimumNeeded:    commonv1.GRTFromBigInt(assessment.minimumNeeded),
 			},

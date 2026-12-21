@@ -72,7 +72,7 @@ func TestPaymentSession_StopsOnLowFunds(t *testing.T) {
 
 	need := resp.GetNeedMoreFunds()
 	require.Empty(t, need.GetOutstandingRavs())
-	require.Equal(t, 0, need.GetTotalOutstanding().ToBigInt().Cmp(big.NewInt(0)))
+	require.Equal(t, 0, need.GetTotalOutstanding().ToBigInt().Cmp(big.NewInt(2)))
 	require.Equal(t, 0, need.GetEscrowBalance().ToBigInt().Cmp(big.NewInt(1)))
 	require.Equal(t, 0, need.GetMinimumNeeded().ToBigInt().Cmp(big.NewInt(1)))
 
@@ -277,7 +277,7 @@ func TestPaymentSession_StopsWhenPayerSessionsExceedEscrow(t *testing.T) {
 	require.NoError(t, err)
 	need := resp.GetNeedMoreFunds()
 	require.NotNil(t, need, "expected NeedMoreFunds once the payer's sessions together exceed escrow")
-	require.Equal(t, 0, need.GetTotalOutstanding().ToBigInt().Cmp(big.NewInt(3)), "payer-wide outstanding includes the first session")
+	require.Equal(t, 0, need.GetTotalOutstanding().ToBigInt().Cmp(big.NewInt(6)), "projected payer-wide outstanding includes the first session")
 	require.Equal(t, 0, need.GetEscrowBalance().ToBigInt().Cmp(big.NewInt(5)))
 	require.Equal(t, 0, need.GetMinimumNeeded().ToBigInt().Cmp(big.NewInt(1)))
 

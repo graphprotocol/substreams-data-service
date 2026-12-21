@@ -6,6 +6,7 @@ SELECT
           AND service_provider = :service_provider
           AND data_service = :data_service
           AND state <> 'collected'
+          AND collection_id <> decode(repeat('00', 32), 'hex')
     ), 0) + COALESCE((
         SELECT SUM(GREATEST(COALESCE(total_cost, 0) - COALESCE(baseline_cost, 0), 0))
         FROM sessions
